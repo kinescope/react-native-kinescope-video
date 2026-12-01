@@ -15,7 +15,7 @@ jobs:
           ref: ${{ github.event.release.target_commitish }}
       - uses: actions/setup-node@v3
         with:
-          node-version: 20
+          node-version-file: .nvmrc
       - run: npm ci
 
   publish-npm:
@@ -27,7 +27,7 @@ jobs:
           ref: ${{ github.event.release.target_commitish }}
       - uses: actions/setup-node@v3
         with:
-          node-version: 20
+          node-version-file: .nvmrc
           registry-url: https://registry.npmjs.org/
           scope: '@kinescope'
       - run: npm ci

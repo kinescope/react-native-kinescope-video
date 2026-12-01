@@ -1,81 +1,154 @@
 {
   "name": "@kinescope/react-native-kinescope-video",
-  "version": "1.3.3",
-  "description": "A <ReactNativeKinescopeVideo /> element for react-native",
-  "main": "dist/commonjs/index.js",
-  "module": "dist/module/index.js",
-  "react-native": "src/index.ts",
-  "types": "dist/typescript/index.d.ts",
-  "source": "src/index",
-  "repository": "https://github.com/kinescope/react-native-kinescope-video",
+  "version": "2.0.0",
+  "description": "Kinescope video player for React Native, built on the native Kinescope iOS and Android SDKs",
+  "main": "./lib/module/index.js",
+  "types": "./lib/typescript/src/index.d.ts",
+  "exports": {
+    ".": {
+      "kinescope-react-native-kinescope-video-source": "./src/index.tsx",
+      "types": "./lib/typescript/src/index.d.ts",
+      "default": "./lib/module/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "lib",
+    "android",
+    "ios",
+    "*.podspec",
+    "react-native.config.js",
+    "!ios/build",
+    "!ios/Tests",
+    "!android/build",
+    "!android/src/test",
+    "!android/gradle",
+    "!android/gradlew",
+    "!android/gradlew.bat",
+    "!android/local.properties",
+    "!**/__tests__",
+    "!**/__fixtures__",
+    "!**/__mocks__",
+    "!**/.*"
+  ],
+  "scripts": {
+    "example": "npm run --workspace @kinescope/react-native-kinescope-video-example",
+    "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build lib",
+    "prepare": "bob build",
+    "typecheck": "tsc",
+    "lint": "eslint \"**/*.{js,ts,tsx}\"",
+    "test": "jest",
+    "test:android": "cd example/android && ./gradlew :kinescope_react-native-kinescope-video:testDebugUnitTest",
+    "test:ios": "cd example/ios && xcodebuild test -workspace ReactNativeKinescopeVideoExample.xcworkspace -scheme ReactNativeKinescopeVideo-Unit-Tests -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -quiet",
+    "e2e:android": "scripts/e2e-android.sh",
+    "e2e:ios": "scripts/e2e-ios.sh",
+    "version": "node scripts/sync-version.js && git add ios/KinescopeVersion.swift"
+  },
+  "keywords": [
+    "react-native",
+    "ios",
+    "android",
+    "kinescope",
+    "video",
+    "player",
+    "drm"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kinescope/react-native-kinescope-video.git"
+  },
   "author": "Vadim Burlakov <vadim@kinescope.io>",
   "license": "MIT",
   "bugs": {
     "url": "https://github.com/kinescope/react-native-kinescope-video/issues"
   },
   "homepage": "https://github.com/kinescope/react-native-kinescope-video#readme",
-  "scripts": {
-    "prepare": "npx bob build",
-    "prettier": "npx prettier --write \"src/**/*.{tsx,ts}\""
-  },
-  "keywords": [
-    "react-component",
-    "react-native",
-    "ios",
-    "android",
-    "kinescope",
-    "video"
-  ],
-  "peerDependencies": {
-    "@react-native-async-storage/async-storage": "*",
-    "react": "*",
-    "react-native": "*",
-    "react-native-video": "*"
-  },
-  "dependencies": {
-    "@protobuf-ts/runtime": "^2.9.3",
-    "base-x": "^4.0.0",
-    "base64-js": "^1.5.1",
-    "react-native-fetch-api": "^3.0.0",
-    "react-native-polyfill-globals": "^3.1.0",
-    "react-native-uuid": "^2.0.1",
-    "text-encoding": "^0.7.0",
-    "web-streams-polyfill": "^3.2.1"
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
   },
   "devDependencies": {
-    "@react-native-async-storage/async-storage": "^1.24.0",
-    "@types/react": "~18.0.0",
-    "prettier": "^2.8.8",
-    "react": "18.2.0",
-    "react-native": "0.72.5",
-    "react-native-builder-bob": "^0.23.2",
-    "react-native-video": "^6.4.2",
-    "typescript": "^5.5.3"
+    "@eslint/compat": "^2.1.1",
+    "@eslint/eslintrc": "^3.3.7",
+    "@eslint/js": "^9.39.5",
+    "@jest/globals": "^30.0.0",
+    "@react-native/babel-preset": "0.88.0",
+    "@react-native/eslint-config": "0.88.0",
+    "@react-native/jest-preset": "0.88.0",
+    "@testing-library/react-native": "^14.1.1",
+    "@types/react": "^19.2.0",
+    "del-cli": "^8.0.1",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-ft-flow": "^3.0.11",
+    "eslint-plugin-prettier": "^5.5.7",
+    "jest": "^30.0.0",
+    "prettier": "^3.9.10",
+    "react": "19.3.0",
+    "react-native": "0.88.0",
+    "react-native-builder-bob": "^0.44.1",
+    "test-renderer": "^1.3.1",
+    "typescript": "^6.0.3"
   },
-  "resolutions": {
-    "@types/react": "~18.0.0"
+  "peerDependencies": {
+    "react": "*",
+    "react-native": ">=0.76.0"
   },
-  "files": [
-    "src",
-    "dist",
-    "tsconfig.json"
+  "workspaces": [
+    "example"
   ],
+  "engines": {
+    "node": ">= 20"
+  },
   "react-native-builder-bob": {
     "source": "src",
-    "output": "dist",
+    "output": "lib",
     "targets": [
-      "commonjs",
-      "module",
-      "typescript"
+      [
+        "module",
+        {
+          "esm": true
+        }
+      ],
+      [
+        "typescript",
+        {
+          "project": "tsconfig.build.json"
+        }
+      ]
     ]
   },
-  "standard-version": {
-    "skip": {
-      "tag": true,
-      "commit": true
+  "codegenConfig": {
+    "name": "KinescopeVideoViewSpec",
+    "type": "all",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "io.kinescope.reactnative"
+    },
+    "ios": {
+      "components": {
+        "KinescopeVideoView": {
+          "className": "KinescopeVideoComponentView"
+        }
+      },
+      "modulesProvider": {
+        "KinescopeModule": "KinescopeModule"
+      }
     }
   },
-  "engines": {
-    "node": ">= 16"
+  "jest": {
+    "preset": "@react-native/jest-preset",
+    "modulePathIgnorePatterns": [
+      "<rootDir>/example/node_modules",
+      "<rootDir>/lib/"
+    ]
+  },
+  "prettier": {
+    "quoteProps": "consistent",
+    "singleQuote": true,
+    "tabWidth": 2,
+    "trailingComma": "es5",
+    "useTabs": false
   }
 }

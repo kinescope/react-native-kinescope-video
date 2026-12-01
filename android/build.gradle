@@ -1,0 +1,75 @@
+ext.KinescopeVideo = [
+  minSdkVersion: 24,
+  compileSdkVersion: 36,
+  // https://github.com/kinescope/kotlin-kinescope-player
+  kinescopeSdkVersion: "0.1.23",
+  // The media3 version the Kinescope SDK is built with.
+  media3Version: "1.8.0",
+]
+
+ext.getExtOrDefault = { prop ->
+  if (rootProject.ext.has(prop)) {
+    return rootProject.ext.get(prop)
+  }
+  return KinescopeVideo[prop]
+}
+
+apply plugin: "com.android.library"
+
+if (project.extensions.findByName("kotlin") == null) {
+  apply plugin: "kotlin-android"
+}
+
+apply plugin: "com.facebook.react"
+
+def kinescopeSdkVersion = getExtOrDefault("kinescopeSdkVersion")
+// Version of the npm package, for the User-Agent of the Kinescope requests.
+def packageVersion = new groovy.json.JsonSlurper().parse(file("../package.json")).version
+
+android {
+  namespace "io.kinescope.reactnative"
+
+  compileSdkVersion getExtOrDefault("compileSdkVersion")
+
+  defaultConfig {
+    minSdkVersion getExtOrDefault("minSdkVersion")
+    buildConfigField "String", "KINESCOPE_SDK_VERSION", "\"${kinescopeSdkVersion}\""
+    buildConfigField "String", "PACKAGE_VERSION", "\"${packageVersion}\""
+  }
+
+  buildFeatures {
+    buildConfig true
+  }
+
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+
+  implementation "io.kinescope:kotlin-kinescope-player:${kinescopeSdkVersion}"
+
+  // The SDK declares these as `implementation`: the bridge needs them on its own compile classpath.
+  def media3Version = getExtOrDefault("media3Version")
+  implementation "androidx.media3:media3-common:$media3Version"
+  implementation "androidx.media3:media3-exoplayer:$media3Version"
+  implementation "androidx.media3:media3-exoplayer-hls:$media3Version"
+  implementation "androidx.media3:media3-datasource:$media3Version"
+  implementation "androidx.media3:media3-database:$media3Version"
+  implementation "com.squareup.okhttp3:okhttp:4.12.0"
+
+  implementation "androidx.appcompat:appcompat:1.7.0"
+  implementation "androidx.core:core-ktx:1.13.1"
+  implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.8.7"
+
+  testImplementation "junit:junit:4.13.2"
+  // org.json of the Android SDK is a stub on the JVM.
+  testImplementation "org.json:json:20240303"
+}

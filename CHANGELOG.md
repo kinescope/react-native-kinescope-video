@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.0.0](https://github.com/kinescope/react-native-kinescope-video/compare/v1.3.3...v2.0.0) (2026-12-01)
+
+### ⚠ BREAKING CHANGES
+
+* The player is the native Kinescope SDK instead of `react-native-video`: [ios-kinescope-player](https://github.com/kinescope/ios-kinescope-player) 1.0.5 and [kotlin-kinescope-player](https://github.com/kinescope/kotlin-kinescope-player) 0.1.23
+* React Native 0.76+ with the New Architecture (Fabric) is required. The package is a Fabric native component
+* iOS: `KinescopeSDK` is added to the app Podfile by git tag, see README
+* `react-native-video` and `@react-native-async-storage/async-storage` are no longer peer dependencies
+* `controls` defaults to `true` and shows the Kinescope player UI
+* `onManifestLoad`: `chapters[].time` is in seconds (was milliseconds)
+* Removed: `autoSeekChangeQuality`, `posterResizeMode`, `selectedTextTrack`, `textTracks` and the other `react-native-video` props. Use `textTrack` for subtitles
+* Analytics is sent by the native SDKs; the JavaScript metrics, protobuf and polyfill dependencies are removed
+
+### Features
+
+* `<KinescopeVideo />` on the native SDK player: FairPlay and Widevine DRM, live streams, quality, speed, subtitles, chapters and playlist menus, fullscreen, Picture-in-Picture, AirPlay (iOS), Google Cast (Android)
+* Props: `offline`, `repeat`, `textTrack`, `audioTrack`, `startTime`, `maxVideoHeight`, `background`, `autofocus`, `accentColor`, `showHeader`, `showFullscreenButton`, `showChaptersButton`, `showAttachments`, `showPlaybackRate`, `showSettingsButton`, `showSeekBar`, `showDuration`, `showPlayPauseButton`, `pictureInPicture`, `fullscreenOnRotate`, `transparent`, `showDefaultPoster`, `resizeMode`, `keyboardShortcuts`, `airPlay`, `nowPlaying`, `cast`, `videoScale`, `playlist`, `playlistItemId`, `customButtons`, `doNotTrack`, `autopause`, `playInBackground`
+* Events: `onBuffer`, `onPlaybackStateChanged`, `onQualityChange`, `onFullscreenChange`, `onPictureInPictureChange`, `onPlaylistItemSelect`, `onCustomButtonPress`, `onAttachmentPress`; `onLoad` reports `qualities`, `subtitles`, `audioTracks`
+* Ref: `play`, `pause`, `seek`, `seekBy`, `enterFullscreen`, `exitFullscreen`
+* `KinescopeDownloads`: offline downloads with FairPlay / Widevine offline licenses, progress events, pause, resume, removal; offline playback with `offline`
+* `Kinescope`: `configure({ endpoint })`, SDK version, `userAgent`, analytics listener, logs
+* Every Kinescope request sends `User-Agent: KinescopeReactNative/<version> (<platform> <os version>; <native SDK> <version>)`
+* `getVideo` / `fetchManifest`: full public metadata; `videoId` accepts Kinescope links
+* Android: `KinescopeVideoActivityHelper` for Picture-in-Picture
+* iOS: `KinescopeVideoOrientation` for fullscreen of landscape videos in portrait apps; without it the fullscreen button is hidden instead of the app terminating
+* `onError` with `DRM_NOT_SUPPORTED` for a protected video in the iOS Simulator or the Android emulator, where DRM cannot play
+* Example app on React Native 0.88 with downloads and a playlist
+
 ### [1.3.3](https://github.com/kinescope/react-native-kinescope-video/compare/v1.3.2...v1.3.3) (2026-10-16)
 
 ### Bug Fixes
