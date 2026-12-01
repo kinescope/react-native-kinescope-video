@@ -9,13 +9,16 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.OrientationEventListener
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -130,6 +133,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
   private var didReportDrmUnsupported = false
   /** Quality of a downloaded video: the SDK has no metadata to label it. */
   private var offlineQuality: Pair<Int, String>? = null
+  private var offlineTitle: String? = null
 
   private val handler = Handler(Looper.getMainLooper())
 
@@ -195,6 +199,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     for (index in 0 until childCount) {
       val child = getChildAt(index)
       if (child.measuredWidth != width || child.measuredHeight != height || child.isLayoutRequested) {
+        if (child.width != width || child.height != height) scheduleChromeSettle()
         child.measure(
           MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
           MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
@@ -202,6 +207,38 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
       }
       child.layout(0, 0, width, height)
     }
+  }
+
+  /**
+   * A new size (a rotated screen) makes the SDK switch between the mobile and the wide chrome in
+   * `onSizeChanged`, in the middle of the layout pass. The control bar asks for a new layout then,
+   * but the request stops at the player view, which is still being laid out, so the bar keeps the
+   * measurements of the other chrome: a short seek bar, buttons in the middle, no "⋯" button.
+   * Once the size settles, the chrome is chosen again and the whole player tree measured anew.
+   */
+  private val settleChrome = Runnable {
+    if (fullscreenPlayerView == null) {
+      inlinePlayerView.setIsFullscreen(false)
+    }
+    forceLayoutTree(inlinePlayerView)
+    measureAndLayout.run()
+  }
+
+  private fun scheduleChromeSettle() {
+    removeCallbacks(settleChrome)
+    postDelayed(settleChrome, CHROME_SETTLE_MS)
+  }
+
+  private fun forceLayoutTree(view: View) {
+    view.forceLayout()
+    if (view is ViewGroup) {
+      for (index in 0 until view.childCount) forceLayoutTree(view.getChildAt(index))
+    }
+  }
+
+  override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+    super.onConfigurationChanged(newConfig)
+    scheduleChromeSettle()
   }
 
   // endregion
@@ -323,12 +360,27 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
       player.setQualityNamesByHeight(mapOf(height to offlineQuality!!.second))
       allPlayerViews.forEach(::applyOfflineQuality)
     }
+    // The SDK shows the title of its own video only: with none, the view would keep the last one.
+    offlineTitle = meta?.title.orEmpty()
+    allPlayerViews.forEach(::applyOfflineTitle)
     meta?.posterUrl?.takeIf { it.isNotEmpty() }?.let { inlinePlayerView.showPoster(it) }
     exoPlayer.setMediaSource(HlsMediaSource.Factory(dataSourceFactory).createMediaSource(itemBuilder.build()))
     player.applyPlaybackOptions()
     applyVolume()
     exoPlayer.playWhenReady = !props.paused
     exoPlayer.prepare()
+  }
+
+  private fun applyOfflineTitle(view: KinescopePlayerView) {
+    val title = offlineTitle ?: return
+    view.findViewById<TextView>(io.kinescope.sdk.R.id.kinescope_title)?.apply {
+      text = title
+      isVisible = props.showHeader && title.isNotEmpty()
+    }
+    view.findViewById<TextView>(io.kinescope.sdk.R.id.kinescope_author)?.apply {
+      text = ""
+      isVisible = false
+    }
   }
 
   private fun applyOfflineQuality(view: KinescopePlayerView) {
@@ -392,7 +444,10 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
       refreshTemplate = true
     }
     if (refreshTemplate) {
-      allPlayerViews.forEach { it.applyTemplateOptions() }
+      allPlayerViews.forEach {
+        it.applyTemplateOptions()
+        applyOfflineTitle(it)
+      }
       applyVolume()
     }
     if (previous.cast != props.cast || previous.pictureInPicture != props.pictureInPicture) {
@@ -705,6 +760,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     // A new view starts from the SDK defaults: the chrome props have to be applied to it too.
     fullscreenView.applyTemplateOptions()
     applyOfflineQuality(fullscreenView)
+    applyOfflineTitle(fullscreenView)
     applyVolume()
     applyPlayerViewProps()
     lockOrientationForFullscreen(activity)
@@ -726,6 +782,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     // The screen turns back after the dialog closes: lay the inline chrome out for the final size.
     post(measureAndLayout)
     postDelayed(measureAndLayout, ORIENTATION_SETTLE_MS)
+    scheduleChromeSettle()
     emit(KinescopeVideoEvent.EVENT_FULLSCREEN, Arguments.createMap().apply { putBoolean("isFullscreen", false) })
   }
 
@@ -786,6 +843,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
 
   override fun onDetachedFromWindow() {
     viewTreeObserver.removeOnPreDrawListener(layoutBeforeDraw)
+    removeCallbacks(settleChrome)
     rotationListener.disable()
     super.onDetachedFromWindow()
   }
@@ -823,6 +881,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     pendingAudioTrack = false
     didReportDrmUnsupported = false
     offlineQuality = null
+    offlineTitle = null
   }
 
   // endregion
@@ -1010,5 +1069,6 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     const val DEFAULT_ACCENT_COLOR = "#6161FC"
     /** Time the screen takes to turn back after fullscreen. */
     const val ORIENTATION_SETTLE_MS = 400L
+    const val CHROME_SETTLE_MS = 150L
   }
 }
