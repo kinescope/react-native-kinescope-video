@@ -34,6 +34,7 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
+import io.kinescope.sdk.chapters.KinescopeChaptersView
 import io.kinescope.sdk.download.VideoDownloadManager
 import io.kinescope.sdk.models.videos.KinescopeVideo
 import io.kinescope.sdk.player.KinescopeCastSession
@@ -42,6 +43,7 @@ import io.kinescope.sdk.player.KinescopePlayerOptions
 import io.kinescope.sdk.player.KinescopeVideoPlayer
 import io.kinescope.sdk.playlist.KinescopePlaylistItem
 import io.kinescope.sdk.settings.KinescopeSettingsView
+import io.kinescope.sdk.view.KinescopeCaptionsSearchView
 import io.kinescope.sdk.view.KinescopePlayerView
 
 internal data class KinescopePlaylistProp(
@@ -848,6 +850,24 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     super.onDetachedFromWindow()
   }
 
+  /**
+   * The menus belong to the view, which outlives the player: an open subtitles, chapters or
+   * playlist menu would stay on screen with the items of the previous video.
+   */
+  private fun dismissMenus(view: KinescopePlayerView) {
+    view.settingsMenu?.dismiss()
+    view.dismissPlaylistMenu()
+    view.findViewById<KinescopeChaptersView>(io.kinescope.sdk.R.id.chapters_menu)?.dismiss()
+    view.findViewById<KinescopeCaptionsSearchView>(io.kinescope.sdk.R.id.captions_search_overlay)?.let { search ->
+      if (search.hasFocus()) {
+        reactContext.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+          ?.hideSoftInputFromWindow(search.windowToken, 0)
+        search.clearFocus()
+      }
+      search.dismiss()
+    }
+  }
+
   /** Stops playback and drops the player. Called when React removes the view. */
   fun destroy() {
     releasePlayer()
@@ -860,6 +880,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
       emit(KinescopeVideoEvent.EVENT_PLAYBACK_STATE, Arguments.createMap().apply { putBoolean("isPlaying", false) })
     }
     exitFullscreen()
+    dismissMenus(inlinePlayerView)
     stopProgress()
     rotationListener.disable()
     castSession?.release()
