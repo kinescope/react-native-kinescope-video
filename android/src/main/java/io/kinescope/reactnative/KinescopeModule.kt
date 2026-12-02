@@ -6,6 +6,8 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.module.annotations.ReactModule
+import io.kinescope.reactnative.downloads.KinescopeDownloadException
+import io.kinescope.reactnative.downloads.KinescopeDownloads
 
 /** `Kinescope` and `KinescopeDownloads` of the JS API. */
 @ReactModule(name = KinescopeModule.NAME)

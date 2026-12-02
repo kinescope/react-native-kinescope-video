@@ -73,7 +73,7 @@ while true; do
   sleep 2
 done
 
-grep -oE "SELFTEST (PASS|FAIL|SKIP|MANUAL|DONE) .*" <<< "$output"
+grep -oE "SELFTEST (PASS|FAIL|TRACE|SKIP|MANUAL|DONE) .*" <<< "$output"
 if grep -q "SELFTEST FAIL" <<< "$output"; then
   exit 1
 fi

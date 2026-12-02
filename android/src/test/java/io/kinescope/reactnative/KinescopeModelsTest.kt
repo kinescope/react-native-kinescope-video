@@ -3,46 +3,8 @@ package io.kinescope.reactnative
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.nio.charset.StandardCharsets
-
-class KinescopeDownloadMetaTest {
-
-  @Test
-  fun roundTripThroughTheDownloadRequest() {
-    val meta = KinescopeDownloadMeta(
-      videoId = "id",
-      title = "Заголовок",
-      duration = 72.5,
-      posterUrl = "https://poster",
-      hlsLink = "https://hls",
-      licenseUrl = "https://license?token=t",
-      qualities = emptyList(),
-      height = 480,
-      qualityName = "480p",
-    )
-    val restored = KinescopeDownloadMeta.fromRequestData(meta.toJson().toByteArray(StandardCharsets.UTF_8))
-    assertEquals(meta, restored)
-  }
-
-  @Test
-  fun emptyValuesComeBackAsNull() {
-    val meta = KinescopeDownloadMeta("id", "", 0.0, "", "https://hls", null, emptyList())
-    val restored = KinescopeDownloadMeta.fromRequestData(meta.toJson().toByteArray())!!
-    assertNull(restored.licenseUrl)
-    assertNull(restored.qualityName)
-    assertEquals(0, restored.height)
-  }
-
-  @Test
-  fun badDataIsNull() {
-    assertNull(KinescopeDownloadMeta.fromRequestData(null))
-    assertNull(KinescopeDownloadMeta.fromRequestData(ByteArray(0)))
-    assertNull(KinescopeDownloadMeta.fromRequestData("not json".toByteArray()))
-  }
-}
 
 class KinescopeGlobalConfigTest {
 
@@ -142,5 +104,25 @@ class KinescopeVideoPropsTest {
     assertTrue(props.controls)
     assertEquals(-1, props.audioTrack)
     assertEquals(250.0, props.progressUpdateInterval, 0.0)
+  }
+
+  @Test
+  fun qualityOption() {
+    assertEquals("auto", qualityOption("auto"))
+    assertEquals("auto", qualityOption(""))
+    assertEquals("auto", qualityOption(" AUTO "))
+    assertEquals("audio", qualityOption("audio"))
+    assertEquals("audio", qualityOption("audio_only"))
+    assertEquals("720", qualityOption("720p"))
+    assertEquals("1080", qualityOption("1080p60"))
+    assertEquals("360", qualityOption("360"))
+    assertEquals("auto", qualityOption("best"))
+  }
+
+  @Test
+  fun accentColor() {
+    assertEquals("#FF0000", accentColorHex(0xFFFF0000.toInt(), "#6161FC"))
+    assertEquals("#00FF00", accentColorHex(0x8000FF00.toInt(), "#6161FC"))
+    assertEquals("#6161FC", accentColorHex(null, "#6161FC"))
   }
 }

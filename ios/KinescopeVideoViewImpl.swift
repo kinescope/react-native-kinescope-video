@@ -76,28 +76,22 @@ public final class KinescopeVideoViewImpl: UIView {
   // MARK: - State
 
   private let playerView = KinescopePlayerView()
-  private var holdsScreenOn = false
-  private var requestedDefaultPosterUri = ""
-  private var requestedLiveAwaitingCoverUri = ""
-  private var defaultPosterImage: UIImage?
-  private var liveAwaitingCoverImage: UIImage?
-  private let pictureInPictureObserver = PictureInPictureObserver()
   private var player: KinescopeVideoPlayer?
   private var applied = AppliedProps()
-  private var isLayoutApplied = false
-  private var didEmitLoad = false
   private var isVideoLoaded = false
-  /// A paused player plays muted until the first frame, see `prepareWithoutPlaying`.
-  private var isWarmingUp = false
   private var ignoresNextSeekEvent = false
-  private var isPlaying = false
-  /// Position of the last `onProgress`, for `seekBy` while AVPlayer has no time.
-  private var lastKnownTime: TimeInterval = 0
-  private var isBuffering = false
-  private var lastProgressEmit: CFTimeInterval = 0
-  private var playableDuration: TimeInterval = 0
-  private var presentationSize: CGSize = .zero
-  private var lastQuality: String?
+
+  private lazy var events = KinescopeVideoEvents { [weak self] event, payload in
+    guard let self else {
+      return
+    }
+    self.delegate?.kinescopeVideoView(self, didEmit: event, payload: payload)
+  }
+  private let images = KinescopeLayoutImages()
+  /// A paused player plays muted until the first frame.
+  private let warmStart = KinescopeWarmStart()
+  private let screenAwake = KinescopeScreenAwake()
+  private let pictureInPictureObserver = KinescopePictureInPictureObserver()
 
   /// Props a new player is created for: they go into `KinescopePlayerConfig` or are read when the video loads.
   private struct PlayerKey: Equatable {
@@ -115,13 +109,11 @@ public final class KinescopeVideoViewImpl: UIView {
   private struct AppliedProps {
     var key: PlayerKey?
     var paused: Bool?
-    var muted: Bool?
-    var volume: Float?
     var rate: Float?
     var repeatVideo: Bool?
     var quality: String?
     var textTrack: String?
-    var layout: [AnyHashable]?
+    var layout: KinescopePlayerLayout?
     var maxVideoHeight: Double?
     var audioTrack: Int?
     var playlist: [String]?
@@ -140,6 +132,9 @@ public final class KinescopeVideoViewImpl: UIView {
       playerView.leadingAnchor.constraint(equalTo: leadingAnchor),
       playerView.trailingAnchor.constraint(equalTo: trailingAnchor),
     ])
+    images.onLoad = { [weak self] in
+      self?.applyLayoutIfNeeded()
+    }
   }
 
   required init?(coder: NSCoder) {
@@ -163,7 +158,7 @@ public final class KinescopeVideoViewImpl: UIView {
   @objc public func commitChanges() {
     backgroundColor = transparent ? .clear : .black
     updateKeepScreenOn()
-    loadImagesIfNeeded()
+    images.load(defaultPosterUri: defaultPosterUri, liveAwaitingCoverUri: liveAwaitingCoverUri)
     if player == nil || applied.key != playerKey {
       createPlayer()
       return
@@ -177,76 +172,22 @@ public final class KinescopeVideoViewImpl: UIView {
     updateKeepScreenOn()
   }
 
-  deinit {
-    if holdsScreenOn {
-      KinescopeScreenAwake.release()
-    }
-  }
-
   /// `keepScreenOn`: the screen stays on while the player is in a window, paused too.
   /// AVPlayer keeps it on by itself only while the video plays.
   private func updateKeepScreenOn() {
-    let hold = keepScreenOn && window != nil
-    guard hold != holdsScreenOn else {
-      return
-    }
-    holdsScreenOn = hold
-    if hold {
-      KinescopeScreenAwake.acquire()
-    } else {
-      KinescopeScreenAwake.release()
-    }
-  }
-
-  private func loadImagesIfNeeded() {
-    if requestedDefaultPosterUri != defaultPosterUri {
-      requestedDefaultPosterUri = defaultPosterUri
-      defaultPosterImage = nil
-      let uri = defaultPosterUri
-      Self.loadImage(uri) { [weak self] image in
-        guard let self, self.requestedDefaultPosterUri == uri else {
-          return
-        }
-        self.defaultPosterImage = image
-        self.applyLayoutIfNeeded()
-      }
-    }
-    if requestedLiveAwaitingCoverUri != liveAwaitingCoverUri {
-      requestedLiveAwaitingCoverUri = liveAwaitingCoverUri
-      liveAwaitingCoverImage = nil
-      let uri = liveAwaitingCoverUri
-      Self.loadImage(uri) { [weak self] image in
-        guard let self, self.requestedLiveAwaitingCoverUri == uri else {
-          return
-        }
-        self.liveAwaitingCoverImage = image
-        self.applyLayoutIfNeeded()
-      }
-    }
-  }
-
-  private static func loadImage(_ uri: String, completion: @escaping (UIImage?) -> Void) {
-    guard let url = KinescopeMappings.imageURL(uri) else {
-      return
-    }
-    DispatchQueue.global(qos: .userInitiated).async {
-      let image = (try? Data(contentsOf: url)).flatMap { UIImage(data: $0, scale: UIScreen.main.scale) }
-      DispatchQueue.main.async {
-        completion(image)
-      }
-    }
+    screenAwake.hold(keepScreenOn && window != nil)
   }
 
   // MARK: - Commands
 
   @objc public func play() {
-    cancelWarmUp()
+    cancelWarmStart()
     player?.play()
   }
 
   @objc public func pause() {
-    if isWarmingUp {
-      finishWarmUp()
+    if warmStart.isRunning {
+      finishWarmStart()
     } else {
       player?.pause()
     }
@@ -262,7 +203,7 @@ public final class KinescopeVideoViewImpl: UIView {
     }
     // The SDK counts from AVPlayer's time, which reads 0 for a moment around a seek or a
     // quality switch: the step back would go to the start. The last known position fills in.
-    let base = player.currentTime > 0 ? player.currentTime : lastKnownTime
+    let base = player.currentTime > 0 ? player.currentTime : events.lastKnownTime
     player.seek(to: max(0, base + offset))
   }
 
@@ -284,7 +225,6 @@ public final class KinescopeVideoViewImpl: UIView {
     updateKeepScreenOn()
     releasePlayer()
     applied = AppliedProps()
-    isLayoutApplied = false
   }
 
   // MARK: - Player
@@ -305,7 +245,7 @@ public final class KinescopeVideoViewImpl: UIView {
     if offline {
       localURL = KinescopeModuleImpl.localPlaybackURL(for: videoId)
       if localURL == nil {
-        emit("onError", ["message": "The video is not downloaded", "code": "NOT_DOWNLOADED"])
+        events.emit("onError", ["message": "The video is not downloaded", "code": "NOT_DOWNLOADED"])
         return
       }
     }
@@ -326,7 +266,7 @@ public final class KinescopeVideoViewImpl: UIView {
     let player = KinescopeVideoPlayer(config: config)
     player.setDelegate(delegate: self)
     pictureInPictureObserver.onChange = { [weak self] active in
-      self?.emit("onPictureInPictureChange", ["isActive": active])
+      self?.events.emit("onPictureInPictureChange", ["isActive": active])
     }
     player.pipDelegate = pictureInPictureObserver
     for button in customButtons {
@@ -339,12 +279,11 @@ public final class KinescopeVideoViewImpl: UIView {
     player.disableOptions(disabledOptions())
     self.player = player
 
-    isLayoutApplied = false
     applyLayoutIfNeeded()
     player.attach(view: playerView)
 
     applied.repeatVideo = repeatVideo
-    emit("onLoadStart")
+    events.emit("onLoadStart")
     applyRuntimeProps(startingPlayback: true)
     reportDrmInSimulatorIfNeeded()
   }
@@ -364,7 +303,7 @@ public final class KinescopeVideoViewImpl: UIView {
                         guard let self, self.videoId == videoId, video.drm != nil else {
                           return
                         }
-                        self.emit("onError", [
+                        self.events.emit("onError", [
                           "message": "FairPlay DRM does not work in the iOS Simulator. Use a device.",
                           "code": "DRM_NOT_SUPPORTED",
                         ])
@@ -379,7 +318,7 @@ public final class KinescopeVideoViewImpl: UIView {
       return
     }
     // A new video or a removed view: the old player stops without a delegate left to say so.
-    setPlaying(false)
+    events.setPlaying(false)
     if player.isFullscreen {
       player.exitFullscreen()
     }
@@ -388,20 +327,14 @@ public final class KinescopeVideoViewImpl: UIView {
     player.stop()
     player.detach(view: playerView)
     self.player = nil
-    didEmitLoad = false
     isVideoLoaded = false
-    isWarmingUp = false
+    _ = warmStart.cancel()
     ignoresNextSeekEvent = false
-    isPlaying = false
-    isBuffering = false
-    playableDuration = 0
-    presentationSize = .zero
-    lastKnownTime = 0
-    lastQuality = nil
+    events.reset()
   }
 
   private func disabledOptions() -> [KinescopePlayerOption] {
-    KinescopeMappings.disabledOptions(showFullscreenButton: showFullscreenButton,
+    Self.hiddenOptions(showFullscreenButton: showFullscreenButton,
                                       canPresentFullscreen: canPresentFullscreen,
                                       pictureInPicture: pictureInPicture,
                                       showSettingsButton: showSettingsButton,
@@ -411,73 +344,38 @@ public final class KinescopeVideoViewImpl: UIView {
                                       airPlay: airPlay)
   }
 
-  /// A new layout rebuilds the player view: an image that loads later counts only when it is
-  /// shown, so an unused one does not rebuild it during playback.
-  private var layoutKey: [AnyHashable] {
-    [controls, pictureInPicture, accentColor, showHeader, transparent, showDefaultPoster,
-     resizeMode, showSeekBar, showDuration, showPlayPauseButton, fullscreenOnRotate,
-     showLiveAwaitingCover,
-     showDefaultPoster ? defaultPosterImage.map(ObjectIdentifier.init) : nil,
-     showLiveAwaitingCover ? liveAwaitingCoverImage.map(ObjectIdentifier.init) : nil]
+  private var layout: KinescopePlayerLayout {
+    KinescopePlayerLayout(controls: controls,
+                          pictureInPicture: pictureInPicture,
+                          accentColor: accentColor,
+                          showHeader: showHeader,
+                          transparent: transparent,
+                          showDefaultPoster: showDefaultPoster,
+                          resizeMode: resizeMode,
+                          showSeekBar: showSeekBar,
+                          showDuration: showDuration,
+                          showPlayPauseButton: showPlayPauseButton,
+                          fullscreenOnRotate: fullscreenOnRotate && canPresentFullscreen,
+                          showLiveAwaitingCover: showLiveAwaitingCover,
+                          defaultPoster: images.defaultPoster,
+                          liveAwaitingCover: images.liveAwaitingCover)
   }
 
   private func applyLayoutIfNeeded() {
     playerView.showsPlaybackRateSetting = showPlaybackRate
     playerView.keyboardShortcutsEnabled = keyboardShortcuts
 
-    guard !isLayoutApplied || applied.layout != layoutKey else {
+    let layout = layout
+    guard applied.layout != layout else {
       return
     }
-    isLayoutApplied = true
-    applied.layout = layoutKey
-    playerView.setLayout(with: makeLayout())
+    applied.layout = layout
+    playerView.setLayout(with: layout.configuration())
 
     // A new layout builds a new picture layer, so the player has to attach again.
     if let player, !player.isFullscreen {
       player.attach(view: playerView)
     }
-  }
-
-  private func makeLayout() -> KinescopePlayerViewConfiguration {
-    var builder = KinescopePlayerViewConfiguration.builder()
-      .setGravity(gravity)
-      .setPictureInPicture(pictureInPicture)
-      .setFullscreenOnRotate(fullscreenOnRotate && canPresentFullscreen)
-      .setShowsDefaultPoster(showDefaultPoster)
-      .setDefaultPoster(defaultPosterImage)
-      // An empty image in place of the built-in cover: the SDK has no switch for it.
-      .setLiveAwaitingCover(showLiveAwaitingCover ? liveAwaitingCoverImage : UIImage())
-      .setTransparentBackground(transparent)
-
-    guard controls else {
-      return builder
-        .setOverlay(nil)
-        .setControlPanel(nil)
-        .setShadowOverlay(nil)
-        .build()
-    }
-
-    var overlay = KinescopePlayerOverlayConfiguration.builder()
-      .setShowsHeader(showHeader)
-      .setShowsPlayPauseButton(showPlayPauseButton)
-    var timeline = KinescopePlayerTimelineConfiguration.builder()
-    if let accentColor {
-      overlay = overlay.setPlayBackgroundColor(accentColor)
-      timeline = timeline.setActiveColor(accentColor)
-    }
-    let controlPanel = KinescopeControlPanelConfiguration.builder()
-      .setTimeline(timeline.build())
-      .setShowsTimeline(showSeekBar)
-      .setShowsTimeIndicator(showDuration)
-      .build()
-    builder = builder
-      .setOverlay(overlay.build())
-      .setControlPanel(controlPanel)
-    return builder.build()
-  }
-
-  private var gravity: AVLayerVideoGravity {
-    KinescopeMappings.gravity(resizeMode)
   }
 
   private func applyRuntimeProps(startingPlayback: Bool = false) {
@@ -486,23 +384,13 @@ public final class KinescopeVideoViewImpl: UIView {
     }
 
     player.externalId = externalId.isEmpty ? nil : externalId
-    if !isWarmingUp {
-      player.doNotTrack = doNotTrack
-      player.autopause = autopause
-    }
+    applyPlaybackSettings(player)
     player.allowsBackgroundPlayback = playInBackground
     player.startTime = startTime >= 0 ? startTime : nil
     if player.isNowPlayingEnabled != nowPlaying {
       player.isNowPlayingEnabled = nowPlaying
     }
 
-    if applied.muted != muted || applied.volume != volume {
-      applied.muted = muted
-      applied.volume = volume
-      if !isWarmingUp {
-        player.setVolume(muted ? 0 : volume)
-      }
-    }
     if applied.rate != rate {
       applied.rate = rate
       if rate > 0 {
@@ -537,11 +425,11 @@ public final class KinescopeVideoViewImpl: UIView {
     if applied.paused != paused {
       applied.paused = paused
       if !paused {
-        cancelWarmUp()
+        cancelWarmStart()
         player.play()
       } else if startingPlayback {
         if !background {
-          prepareWithoutPlaying(player)
+          warmStart.begin(player, preload: preload)
         }
       } else {
         player.pause()
@@ -574,48 +462,34 @@ public final class KinescopeVideoViewImpl: UIView {
     player.setPlaylist(items, currentItemId: playlistItemId.isEmpty ? nil : playlistItemId)
   }
 
-  /// Loads a paused video up to its first frame, like the "warm start" of the SDK example.
-  /// The iOS player loads only on `play()`, and a paused load keeps its spinner on, so the
-  /// video plays muted until the picture moves and then pauses at the start position.
-  /// With `preload="none"` nothing loads: the view shows the poster and the play button.
-  private func prepareWithoutPlaying(_ player: KinescopeVideoPlayer) {
-    guard preload != "none" else {
+  /// Volume, analytics and `autopause` of the props. The warm start holds them while it runs.
+  private func applyPlaybackSettings(_ player: KinescopeVideoPlayer) {
+    guard !warmStart.isRunning else {
       return
     }
-    isWarmingUp = true
-    // For the SDK the warm-up is real playback: keep it from pausing other players
-    // (`autopause`) and from sending play and pause analytics.
-    player.autopause = false
-    player.doNotTrack = true
-    player.setVolume(0)
-    player.play()
-  }
-
-  private func endWarmUp(_ player: KinescopeVideoPlayer) {
-    isWarmingUp = false
     player.setVolume(muted ? 0 : volume)
     player.doNotTrack = doNotTrack
     player.autopause = autopause
   }
 
-  private func finishWarmUp() {
-    guard isWarmingUp, let player else {
+  /// The first frame is there, or the app paused: the video waits at its start position.
+  private func finishWarmStart() {
+    guard let player, warmStart.isRunning else {
       return
     }
-    player.pause()
     ignoresNextSeekEvent = true
-    player.seek(to: startTime >= 0 ? startTime : 0)
-    endWarmUp(player)
-    emitLoadIfNeeded()
+    warmStart.finish(player, at: max(startTime, 0))
+    applyPlaybackSettings(player)
+    events.loadIfNeeded(player)
   }
 
   /// The viewer or the app started playback while the paused video was warming up.
-  private func cancelWarmUp() {
-    guard isWarmingUp, let player else {
+  private func cancelWarmStart() {
+    guard let player, warmStart.cancel() else {
       return
     }
-    endWarmUp(player)
-    setPlaying(player.isPlaying)
+    applyPlaybackSettings(player)
+    events.setPlaying(player.isPlaying)
   }
 
   private func applyQualityIfNeeded() {
@@ -623,7 +497,7 @@ public final class KinescopeVideoViewImpl: UIView {
       return
     }
     applied.quality = quality
-    let name = KinescopeMappings.quality(quality)
+    let name = Self.selectableQuality(quality)
     if name != player.selectedQuality {
       player.selectQuality(named: name)
     }
@@ -646,7 +520,7 @@ public final class KinescopeVideoViewImpl: UIView {
   }
 
   private func emitFullscreenUnsupported() {
-    emit("onError", [
+    events.emit("onError", [
       "message": "Fullscreen needs landscape: return KinescopeVideoOrientation.supportedInterfaceOrientations(for:default:) "
         + "from application(_:supportedInterfaceOrientationsFor:) in the AppDelegate",
       "code": "FULLSCREEN_UNSUPPORTED",
@@ -659,77 +533,6 @@ public final class KinescopeVideoViewImpl: UIView {
     }
     return UIImage(named: name) ?? UIImage(systemName: name)
   }
-
-  // MARK: - Events
-
-  private func emit(_ event: String, _ payload: [String: Any] = [:]) {
-    delegate?.kinescopeVideoView(self, didEmit: event, payload: payload)
-  }
-
-  private func emitLoadIfNeeded() {
-    guard let player, !didEmitLoad else {
-      return
-    }
-    didEmitLoad = true
-    emit("onLoad", [
-      "duration": player.duration ?? 0,
-      "currentTime": player.currentTime,
-      "naturalWidth": Double(presentationSize.width),
-      "naturalHeight": Double(presentationSize.height),
-      "qualities": player.availableQualities,
-      "subtitles": player.subtitleTitles,
-      "audioTracks": player.audioTracks,
-    ])
-  }
-
-  private func emitProgress(_ time: TimeInterval, force: Bool = false) {
-    guard let player else {
-      return
-    }
-    lastKnownTime = time
-    let now = CACurrentMediaTime()
-    let interval = max(progressUpdateInterval, 16) / 1000
-    guard force || now - lastProgressEmit >= interval else {
-      return
-    }
-    lastProgressEmit = now
-    emit("onProgress", [
-      "currentTime": time,
-      "playableDuration": playableDuration,
-      "seekableDuration": player.duration ?? 0,
-    ])
-  }
-
-  private func setPlaying(_ playing: Bool) {
-    guard isPlaying != playing else {
-      return
-    }
-    isPlaying = playing
-    emit("onPlaybackStateChanged", ["isPlaying": playing])
-  }
-
-  private func setBuffering(_ buffering: Bool) {
-    guard isBuffering != buffering else {
-      return
-    }
-    isBuffering = buffering
-    emit("onBuffer", ["isBuffering": buffering])
-  }
-
-  private func emitQuality(_ quality: String) {
-    guard quality != lastQuality else {
-      return
-    }
-    lastQuality = quality
-    emit("onQualityChange", ["quality": quality])
-  }
-
-  private func emitError(_ error: Error?, code: String, fallback: String) {
-    emit("onError", [
-      "message": error?.localizedDescription ?? fallback,
-      "code": code,
-    ])
-  }
 }
 
 // MARK: - KinescopeVideoPlayerDelegate
@@ -738,8 +541,8 @@ extension KinescopeVideoViewImpl: KinescopeVideoPlayerDelegate {
 
   public func playerDidLoadVideo(error: Error?) {
     if let error {
-      cancelWarmUp()
-      emitError(error, code: "LOAD_FAILED", fallback: "Video failed to load")
+      cancelWarmStart()
+      events.error(error, code: "LOAD_FAILED", fallback: "Video failed to load")
       return
     }
     isVideoLoaded = true
@@ -753,59 +556,63 @@ extension KinescopeVideoViewImpl: KinescopeVideoPlayerDelegate {
     case .readyToPlay:
       player?.setPreload(preload)
       applyAudioTrackIfNeeded()
-      if !isWarmingUp {
-        emitLoadIfNeeded()
+      if let player, !warmStart.isRunning {
+        events.loadIfNeeded(player)
       }
     case .failed:
-      emitError(nil, code: "PLAYBACK_FAILED", fallback: "Playback failed")
+      events.error(nil, code: "PLAYBACK_FAILED", fallback: "Playback failed")
     default:
       break
     }
   }
 
   public func player(changedTimeControlStatusTo status: AVPlayer.TimeControlStatus) {
-    guard !isWarmingUp else {
+    // The playback of a warm start is not the viewer's: JS does not hear of it.
+    guard !warmStart.isRunning else {
       return
     }
     switch status {
     case .playing:
-      setBuffering(false)
-      setPlaying(true)
-      emitLoadIfNeeded()
+      events.setBuffering(false)
+      events.setPlaying(true)
+      if let player {
+        events.loadIfNeeded(player)
+      }
     case .waitingToPlayAtSpecifiedRate:
-      setBuffering(true)
+      events.setBuffering(true)
     case .paused:
-      setBuffering(false)
-      setPlaying(false)
+      events.setBuffering(false)
+      events.setPlaying(false)
     @unknown default:
       break
     }
   }
 
   public func player(changedPresentationSizeTo size: CGSize) {
-    presentationSize = size
+    events.presentationSize = size
     // The SDK reports a quality only when it is picked; the picture size also follows `auto`.
     guard let player, size.height > 0 else {
       return
     }
-    emitQuality(KinescopeMappings.qualityName(width: Int(size.width),
-                                              height: Int(size.height),
-                                              names: player.availableQualities))
+    events.quality(KinescopeVideoEvents.renditionName(width: Int(size.width),
+                                                      height: Int(size.height),
+                                                      names: player.availableQualities))
   }
 
   public func player(playbackPositionMovedTo time: TimeInterval) {
-    if isWarmingUp {
-      // The SDK reveals the picture once the time moves by 0.12 s.
-      if time - max(startTime, 0) >= 0.2 {
-        finishWarmUp()
+    if warmStart.isRunning {
+      if warmStart.isPastFirstFrame(time, start: max(startTime, 0)) {
+        finishWarmStart()
       }
       return
     }
-    emitProgress(time)
+    if let player {
+      events.progress(time, of: player, intervalMs: progressUpdateInterval)
+    }
   }
 
   public func player(playbackBufferMovedTo time: TimeInterval) {
-    playableDuration = time
+    events.playableDuration = time
   }
 
   public func player(didSeekTo time: TimeInterval) {
@@ -813,8 +620,10 @@ extension KinescopeVideoViewImpl: KinescopeVideoPlayerDelegate {
       ignoresNextSeekEvent = false
       return
     }
-    emit("onSeek", ["currentTime": time, "seekTime": time])
-    emitProgress(time, force: true)
+    events.emit("onSeek", ["currentTime": time, "seekTime": time])
+    if let player {
+      events.progress(time, of: player, intervalMs: progressUpdateInterval, force: true)
+    }
   }
 
   public func player(changedQualityTo quality: String) {
@@ -822,15 +631,15 @@ extension KinescopeVideoViewImpl: KinescopeVideoPlayerDelegate {
     guard quality.lowercased() != "auto" else {
       return
     }
-    emitQuality(quality)
+    events.quality(quality)
   }
 
   public func player(didSelectCustomOptionWith optionId: AnyHashable, anchoredAt view: UIView) {
-    emit("onCustomButtonPress", ["id": "\(optionId.base)"])
+    events.emit("onCustomButtonPress", ["id": "\(optionId.base)"])
   }
 
   public func player(didSelectPlaylistItem item: KinescopePlaylistItem) {
-    emit("onPlaylistItemSelect", ["id": item.id])
+    events.emit("onPlaylistItemSelect", ["id": item.id])
   }
 
   public func playerDidFinishPlaying() {
@@ -838,58 +647,74 @@ extension KinescopeVideoViewImpl: KinescopeVideoPlayerDelegate {
     guard !repeatVideo else {
       return
     }
-    emit("onEnd")
+    events.emit("onEnd")
   }
 
   public func playerDidStall() {
-    emitError(nil, code: "PLAYBACK_STALLED", fallback: "Playback stalled")
+    events.error(nil, code: "PLAYBACK_STALLED", fallback: "Playback stalled")
   }
 
   public func playerDidEnterFullscreen() {
-    emit("onFullscreenChange", ["isFullscreen": true])
+    events.emit("onFullscreenChange", ["isFullscreen": true])
   }
 
   public func playerDidExitFullscreen() {
-    emit("onFullscreenChange", ["isFullscreen": false])
+    events.emit("onFullscreenChange", ["isFullscreen": false])
   }
 }
 
-// MARK: - Picture in Picture
+// MARK: - Mappings of the props
 
-/// Kept out of the Objective-C interface of the view, which does not import AVKit.
-private final class PictureInPictureObserver: NSObject, AVPictureInPictureControllerDelegate {
-  var onChange: ((Bool) -> Void)?
+extension KinescopeVideoViewImpl {
 
-  func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
-    onChange?(true)
+  /// `quality` prop → a name `KinescopeVideoPlayer.selectQuality(named:)` reads right:
+  /// `auto`, `audio` or `720p`. The SDK joins every digit of the name, so `1080p60` would be 108060.
+  static func selectableQuality(_ raw: String) -> String {
+    let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    if normalized.isEmpty || normalized == "auto" {
+      return "auto"
+    }
+    if normalized.hasPrefix("audio") {
+      return "audio"
+    }
+    guard let range = normalized.range(of: "[0-9]+", options: .regularExpression) else {
+      return "auto"
+    }
+    return "\(normalized[range])p"
   }
 
-  func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
-    onChange?(false)
-  }
-}
-
-/// Keeps the screen on while at least one player with `keepScreenOn` is in a window, and puts
-/// back the app's own `isIdleTimerDisabled` when the last one goes.
-private enum KinescopeScreenAwake {
-  private static var holders = 0
-  private static var appValue = false
-
-  static func acquire() {
-    if holders == 0 {
-      appValue = UIApplication.shared.isIdleTimerDisabled
-      UIApplication.shared.isIdleTimerDisabled = true
+  /// Buttons of the player chrome to hide for the props.
+  static func hiddenOptions(showFullscreenButton: Bool,
+                            canPresentFullscreen: Bool,
+                            pictureInPicture: Bool,
+                            showSettingsButton: Bool,
+                            showChaptersButton: Bool,
+                            showSubtitlesButton: Bool = true,
+                            showAttachments: Bool,
+                            airPlay: Bool) -> [KinescopePlayerOption] {
+    // Downloads go through `KinescopeDownloads`, which keeps the state the app shows.
+    var options: [KinescopePlayerOption] = [.download]
+    if !showFullscreenButton || !canPresentFullscreen {
+      options.append(.fullscreen)
     }
-    holders += 1
-  }
-
-  static func release() {
-    guard holders > 0 else {
-      return
+    if !pictureInPicture {
+      options.append(.pip)
     }
-    holders -= 1
-    if holders == 0 {
-      UIApplication.shared.isIdleTimerDisabled = appValue
+    if !showSettingsButton {
+      options.append(.settings)
     }
+    if !showChaptersButton {
+      options.append(.chapters)
+    }
+    if !showSubtitlesButton {
+      options.append(.subtitles)
+    }
+    if !showAttachments {
+      options.append(.attachments)
+    }
+    if !airPlay {
+      options.append(.airPlay)
+    }
+    return options
   }
 }

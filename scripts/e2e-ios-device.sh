@@ -63,7 +63,8 @@ while true; do
     break
   fi
   if ! kill -0 "$CONSOLE_PID" 2>/dev/null; then
-    echo "the app stopped before the end of the self-test"
+    wait "$CONSOLE_PID" 2>/dev/null || true
+    echo "the app stopped before the end of the self-test (a locked iPhone cannot launch it)"
     grep -oE "SELFTEST .*" "$LOG_FILE" | sed -E "s/['\"]//g"
     tail -20 "$LOG_FILE"
     exit 1

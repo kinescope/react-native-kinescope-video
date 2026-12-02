@@ -347,8 +347,8 @@ npm run example -- ios        # or android
 | Command | What it checks |
 | --- | --- |
 | `npm test` | Jest: every prop, event and ref method of `<KinescopeVideo />`, `Kinescope`, `KinescopeDownloads`, `getVideo`, `parseVideoId` |
-| `npm run test:android` | JUnit: the Android mappings (quality, download state, license URL, config), download metadata, events |
-| `npm run test:ios` | XCTest: the iOS mappings, SDK configuration, orientation helper, player view |
+| `npm run test:android` | JUnit: quality and colour props, download state and license URL, config and `User-Agent`, live start time, download metadata, events |
+| `npm run test:ios` | XCTest: the props of the player view, its layout (rebuilt only on a change), SDK configuration and `User-Agent`, download progress and errors, orientation helper, player view |
 | `npm run e2e:android` | The self-test of the example app on an emulator or device: playback, seek, speed, quality, tracks, fullscreen, end and loop, errors, background playback, rotation, autopause, downloads and offline playback |
 | `npm run e2e:ios` | The same self-test in a booted iOS Simulator |
 

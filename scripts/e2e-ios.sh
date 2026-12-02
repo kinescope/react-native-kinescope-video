@@ -65,7 +65,7 @@ while true; do
   sleep 2
 done
 
-grep -oE "SELFTEST (PASS|FAIL|SKIP|MANUAL|DONE) .*" "$LOG_FILE" | sed -E "s/['\"]//g" | awk '!seen[$0]++'
+grep -oE "SELFTEST (PASS|FAIL|TRACE|SKIP|MANUAL|DONE) .*" "$LOG_FILE" | sed -E "s/['\"]//g" | awk '!seen[$0]++'
 if grep -q "SELFTEST FAIL" "$LOG_FILE"; then
   exit 1
 fi

@@ -4,28 +4,21 @@ import UIKit
 import XCTest
 @testable import ReactNativeKinescopeVideo
 
-final class KinescopeMappingsTests: XCTestCase {
+final class KinescopeVideoViewImplMappingTests: XCTestCase {
 
   func testQuality() {
-    XCTAssertEqual(KinescopeMappings.quality("auto"), "auto")
-    XCTAssertEqual(KinescopeMappings.quality(""), "auto")
-    XCTAssertEqual(KinescopeMappings.quality(" AUTO "), "auto")
-    XCTAssertEqual(KinescopeMappings.quality("audio"), "audio")
-    XCTAssertEqual(KinescopeMappings.quality("720p"), "720p")
-    XCTAssertEqual(KinescopeMappings.quality("1080p60"), "1080p")
-    XCTAssertEqual(KinescopeMappings.quality("360"), "360p")
-    XCTAssertEqual(KinescopeMappings.quality("best"), "auto")
-  }
-
-  func testQualityNameFromPictureSize() {
-    let names = ["auto", "1080p", "720p", "480p", "audio"]
-    XCTAssertEqual(KinescopeMappings.qualityName(width: 1280, height: 720, names: names), "720p")
-    XCTAssertEqual(KinescopeMappings.qualityName(width: 480, height: 854, names: ["854p"]), "854p")
-    XCTAssertEqual(KinescopeMappings.qualityName(width: 640, height: 360, names: names), "360p")
+    XCTAssertEqual(KinescopeVideoViewImpl.selectableQuality("auto"), "auto")
+    XCTAssertEqual(KinescopeVideoViewImpl.selectableQuality(""), "auto")
+    XCTAssertEqual(KinescopeVideoViewImpl.selectableQuality(" AUTO "), "auto")
+    XCTAssertEqual(KinescopeVideoViewImpl.selectableQuality("audio"), "audio")
+    XCTAssertEqual(KinescopeVideoViewImpl.selectableQuality("720p"), "720p")
+    XCTAssertEqual(KinescopeVideoViewImpl.selectableQuality("1080p60"), "1080p")
+    XCTAssertEqual(KinescopeVideoViewImpl.selectableQuality("360"), "360p")
+    XCTAssertEqual(KinescopeVideoViewImpl.selectableQuality("best"), "auto")
   }
 
   func testDisabledOptionsByDefaultHideOnlyDownload() {
-    let options = KinescopeMappings.disabledOptions(showFullscreenButton: true,
+    let options = KinescopeVideoViewImpl.hiddenOptions(showFullscreenButton: true,
                                                     canPresentFullscreen: true,
                                                     pictureInPicture: true,
                                                     showSettingsButton: true,
@@ -36,7 +29,7 @@ final class KinescopeMappingsTests: XCTestCase {
   }
 
   func testDisabledOptionsForEveryProp() {
-    let options = KinescopeMappings.disabledOptions(showFullscreenButton: true,
+    let options = KinescopeVideoViewImpl.hiddenOptions(showFullscreenButton: true,
                                                     canPresentFullscreen: true,
                                                     pictureInPicture: false,
                                                     showSettingsButton: false,
@@ -47,50 +40,65 @@ final class KinescopeMappingsTests: XCTestCase {
     XCTAssertEqual(options, [.download, .pip, .settings, .chapters, .subtitles, .attachments, .airPlay])
   }
 
-  func testImageURL() {
-    XCTAssertNil(KinescopeMappings.imageURL(" "))
-    XCTAssertEqual(KinescopeMappings.imageURL("file:///app/assets/poster.png")?.isFileURL, true)
-    XCTAssertEqual(KinescopeMappings.imageURL("http://localhost:8081/assets/poster.png")?.scheme, "http")
-    XCTAssertEqual(KinescopeMappings.imageURL("/var/app/poster.png"), URL(fileURLWithPath: "/var/app/poster.png"))
-  }
-
   func testFullscreenButtonIsHiddenWhenTheAppCannotTurnToLandscape() {
-    let hiddenByProp = KinescopeMappings.disabledOptions(showFullscreenButton: false, canPresentFullscreen: true,
+    let hiddenByProp = KinescopeVideoViewImpl.hiddenOptions(showFullscreenButton: false, canPresentFullscreen: true,
                                                          pictureInPicture: true, showSettingsButton: true,
                                                          showChaptersButton: true, showAttachments: true, airPlay: true)
-    let hiddenByApp = KinescopeMappings.disabledOptions(showFullscreenButton: true, canPresentFullscreen: false,
+    let hiddenByApp = KinescopeVideoViewImpl.hiddenOptions(showFullscreenButton: true, canPresentFullscreen: false,
                                                         pictureInPicture: true, showSettingsButton: true,
                                                         showChaptersButton: true, showAttachments: true, airPlay: true)
     XCTAssertTrue(hiddenByProp.contains(.fullscreen))
     XCTAssertTrue(hiddenByApp.contains(.fullscreen))
   }
+}
+
+final class KinescopeVideoEventsTests: XCTestCase {
+
+  func testQualityNameFromPictureSize() {
+    let names = ["auto", "1080p", "720p", "480p", "audio"]
+    XCTAssertEqual(KinescopeVideoEvents.renditionName(width: 1280, height: 720, names: names), "720p")
+    XCTAssertEqual(KinescopeVideoEvents.renditionName(width: 480, height: 854, names: ["854p"]), "854p")
+    XCTAssertEqual(KinescopeVideoEvents.renditionName(width: 640, height: 360, names: names), "360p")
+  }
+}
+
+final class KinescopePlayerLayoutTests: XCTestCase {
 
   func testGravity() {
-    XCTAssertEqual(KinescopeMappings.gravity("contain"), .resizeAspect)
-    XCTAssertEqual(KinescopeMappings.gravity("cover"), .resizeAspectFill)
-    XCTAssertEqual(KinescopeMappings.gravity("stretch"), .resize)
-    XCTAssertEqual(KinescopeMappings.gravity("unknown"), .resizeAspect)
+    XCTAssertEqual(KinescopePlayerLayout.videoGravity("contain"), .resizeAspect)
+    XCTAssertEqual(KinescopePlayerLayout.videoGravity("cover"), .resizeAspectFill)
+    XCTAssertEqual(KinescopePlayerLayout.videoGravity("stretch"), .resize)
+    XCTAssertEqual(KinescopePlayerLayout.videoGravity("unknown"), .resizeAspect)
   }
 
-  func testNormalizedEndpoint() {
-    XCTAssertEqual(KinescopeMappings.normalizedEndpoint("video.example.com"), "https://video.example.com/")
-    XCTAssertEqual(KinescopeMappings.normalizedEndpoint("https://video.example.com/"), "https://video.example.com/")
-    XCTAssertEqual(KinescopeMappings.normalizedEndpoint("http://localhost:8080"), "http://localhost:8080/")
+  private func layout(showDefaultPoster: Bool = true, defaultPoster: UIImage? = nil) -> KinescopePlayerLayout {
+    KinescopePlayerLayout(controls: true, pictureInPicture: true, accentColor: nil, showHeader: true,
+                          transparent: false, showDefaultPoster: showDefaultPoster, resizeMode: "contain",
+                          showSeekBar: true, showDuration: true, showPlayPauseButton: true,
+                          fullscreenOnRotate: false, showLiveAwaitingCover: true,
+                          defaultPoster: defaultPoster, liveAwaitingCover: nil)
   }
 
-  func testDownloadProgress() {
-    XCTAssertEqual(KinescopeMappings.downloadProgress(42), 0.42, accuracy: 1e-9)
-    XCTAssertEqual(KinescopeMappings.downloadProgress(150), 1)
-    XCTAssertEqual(KinescopeMappings.downloadProgress(-5), 0)
+  func testAnImageCountsByIdentityWhenShown() {
+    let poster = UIImage()
+    XCTAssertEqual(layout(defaultPoster: poster), layout(defaultPoster: poster))
+    XCTAssertNotEqual(layout(defaultPoster: poster), layout(defaultPoster: UIImage()))
+    XCTAssertNotEqual(layout(defaultPoster: poster), layout())
   }
 
-  func testErrorDescriptions() {
-    XCTAssertEqual(KinescopeMappings.describe(KinescopeDownloadError.network), "Network error")
-    XCTAssertEqual(KinescopeMappings.describe(KinescopeDownloadError.notFound), "Not found")
-    XCTAssertEqual(KinescopeMappings.describe(KinescopeDownloadError.denied), "Access denied")
-    XCTAssertEqual(KinescopeMappings.describe(KinescopeInspectError.notFound), "Video not found")
-    let underlying = NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Disk full"])
-    XCTAssertEqual(KinescopeMappings.describe(KinescopeDownloadError.unknown(underlying)), "Disk full")
+  func testAHiddenImageDoesNotRebuildTheLayout() {
+    XCTAssertEqual(layout(showDefaultPoster: false, defaultPoster: UIImage()), layout(showDefaultPoster: false))
+    XCTAssertNotEqual(layout(showDefaultPoster: false), layout())
+  }
+}
+
+final class KinescopeLayoutImagesTests: XCTestCase {
+
+  func testImageURL() {
+    XCTAssertNil(KinescopeLayoutImages.imageURL(" "))
+    XCTAssertEqual(KinescopeLayoutImages.imageURL("file:///app/assets/poster.png")?.isFileURL, true)
+    XCTAssertEqual(KinescopeLayoutImages.imageURL("http://localhost:8081/assets/poster.png")?.scheme, "http")
+    XCTAssertEqual(KinescopeLayoutImages.imageURL("/var/app/poster.png"), URL(fileURLWithPath: "/var/app/poster.png"))
   }
 }
 
@@ -105,6 +113,12 @@ final class KinescopeVideoOrientationTests: XCTestCase {
 }
 
 final class KinescopeSDKConfiguratorTests: XCTestCase {
+
+  func testNormalizedEndpoint() {
+    XCTAssertEqual(KinescopeSDKConfigurator.normalizedEndpoint("video.example.com"), "https://video.example.com/")
+    XCTAssertEqual(KinescopeSDKConfigurator.normalizedEndpoint("https://video.example.com/"), "https://video.example.com/")
+    XCTAssertEqual(KinescopeSDKConfigurator.normalizedEndpoint("http://localhost:8080"), "http://localhost:8080/")
+  }
 
   func testConfiguresTheSDK() {
     KinescopeSDKConfigurator.configure(referer: "https://site/", endpoint: "video.example.com")
@@ -121,11 +135,29 @@ final class KinescopeSDKConfiguratorTests: XCTestCase {
   }
 
   func testUserAgentNamesTheBridgeVersionAndPlatform() {
-    XCTAssertEqual(KinescopeMappings.userAgent(version: "2.0.0", osVersion: "26.6", sdkVersion: "1.0.5"),
+    XCTAssertEqual(KinescopeSDKConfigurator.makeUserAgent(version: "2.0.0", osVersion: "26.6", sdkVersion: "1.0.5"),
                    "KinescopeReactNative/2.0.0 (iOS 26.6; ios-kinescope-player 1.0.5)")
     let userAgent = KinescopeSDKConfigurator.userAgent
     XCTAssertTrue(userAgent.hasPrefix("KinescopeReactNative/\(KinescopeReactNativeVersion.version) (iOS "))
     XCTAssertTrue(userAgent.hasSuffix("; ios-kinescope-player \(Kinescope.sdkVersion))"))
+  }
+}
+
+final class KinescopeDownloadsControllerTests: XCTestCase {
+
+  func testDownloadProgress() {
+    XCTAssertEqual(KinescopeDownloadsController.progress(fromPercent: 42), 0.42, accuracy: 1e-9)
+    XCTAssertEqual(KinescopeDownloadsController.progress(fromPercent: 150), 1)
+    XCTAssertEqual(KinescopeDownloadsController.progress(fromPercent: -5), 0)
+  }
+
+  func testErrorDescriptions() {
+    XCTAssertEqual(KinescopeDownloadsController.describe(KinescopeDownloadError.network), "Network error")
+    XCTAssertEqual(KinescopeDownloadsController.describe(KinescopeDownloadError.notFound), "Not found")
+    XCTAssertEqual(KinescopeDownloadsController.describe(KinescopeDownloadError.denied), "Access denied")
+    XCTAssertEqual(KinescopeDownloadsController.describe(KinescopeInspectError.notFound), "Video not found")
+    let underlying = NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Disk full"])
+    XCTAssertEqual(KinescopeDownloadsController.describe(KinescopeDownloadError.unknown(underlying)), "Disk full")
   }
 }
 
