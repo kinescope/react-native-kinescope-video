@@ -122,7 +122,9 @@ class MainActivity : ReactActivity() {
 }
 ```
 
-In PiP Android shows the whole Activity, so render only the player while `onPictureInPictureChange` reports `isActive`.
+Android shows the whole Activity in PiP: the player covers it for that time, so the app layout needs no change.
+
+On iOS leaving the app while a video plays opens PiP (the system does it); with `pictureInPicture={false}` the video pauses instead.
 
 ## Usage
 
