@@ -1,10 +1,19 @@
 package io.kinescope.reactnative
 
 import androidx.media3.exoplayer.offline.Download
+import io.kinescope.sdk.utils.LiveInformerFormatter
 import java.net.URLEncoder
 
 /** Pure mappings between the JS API and the SDK, kept apart from the views for unit tests. */
 internal object KinescopeMappings {
+
+  /** A live broadcast whose scheduled start (`live.starts_at`) is still ahead. */
+  fun isLiveNotStarted(startsAt: String?, nowMs: Long = System.currentTimeMillis()): Boolean {
+    val start = startsAt?.takeIf { it.isNotBlank() }
+      ?.let { LiveInformerFormatter.parseLiveStartDateMillis(it) }
+      ?: return false
+    return start > nowMs
+  }
 
   /** `quality` prop → `KinescopePlayerOptions.quality`: `auto`, `audio` or a height such as `720`. */
   fun qualityOption(quality: String): String {

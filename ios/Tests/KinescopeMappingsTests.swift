@@ -41,9 +41,17 @@ final class KinescopeMappingsTests: XCTestCase {
                                                     pictureInPicture: false,
                                                     showSettingsButton: false,
                                                     showChaptersButton: false,
+                                                    showSubtitlesButton: false,
                                                     showAttachments: false,
                                                     airPlay: false)
-    XCTAssertEqual(options, [.download, .pip, .settings, .chapters, .attachments, .airPlay])
+    XCTAssertEqual(options, [.download, .pip, .settings, .chapters, .subtitles, .attachments, .airPlay])
+  }
+
+  func testImageURL() {
+    XCTAssertNil(KinescopeMappings.imageURL(" "))
+    XCTAssertEqual(KinescopeMappings.imageURL("file:///app/assets/poster.png")?.isFileURL, true)
+    XCTAssertEqual(KinescopeMappings.imageURL("http://localhost:8081/assets/poster.png")?.scheme, "http")
+    XCTAssertEqual(KinescopeMappings.imageURL("/var/app/poster.png"), URL(fileURLWithPath: "/var/app/poster.png"))
   }
 
   func testFullscreenButtonIsHiddenWhenTheAppCannotTurnToLandscape() {

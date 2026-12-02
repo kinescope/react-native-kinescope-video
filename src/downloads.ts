@@ -2,7 +2,7 @@ import type { EventSubscription } from 'react-native';
 import NativeKinescopeModule, {
   type NativeDownload,
 } from './NativeKinescopeModule';
-import { parseVideoId } from './manifest';
+import { fetchManifest, parseVideoId } from './manifest';
 
 export type DownloadState =
   'queued' | 'downloading' | 'paused' | 'completed' | 'failed' | 'removed';
@@ -36,6 +36,21 @@ export type StartDownloadOptions = {
   drmAuthToken?: string;
 };
 
+/**
+ * A live stream has nothing to download: it is turned down with `LIVE_NOT_DOWNLOADABLE`
+ * before the native call. When the metadata does not load, the native side reports the error.
+ */
+async function rejectLive(videoId: string, drmAuthToken?: string) {
+  const video = await fetchManifest(videoId, { drmAuthToken }).catch(
+    () => undefined
+  );
+  if (video?.type === 'live') {
+    throw Object.assign(new Error('A live stream cannot be downloaded'), {
+      code: 'LIVE_NOT_DOWNLOADABLE',
+    });
+  }
+}
+
 function toDownload(native: NativeDownload): KinescopeDownload {
   return {
     videoId: native.videoId,
@@ -60,6 +75,7 @@ export const KinescopeDownloads = {
     videoId: string,
     options: { drmAuthToken?: string } = {}
   ): Promise<DownloadQuality[]> {
+    await rejectLive(videoId, options.drmAuthToken);
     const qualities = await NativeKinescopeModule.getDownloadQualities(
       parseVideoId(videoId),
       options.drmAuthToken ?? ''
@@ -70,8 +86,15 @@ export const KinescopeDownloads = {
     }));
   },
 
-  /** Starts a download. Resolves once it is queued; follow it with `addListener`. */
-  start(videoId: string, options: StartDownloadOptions = {}): Promise<void> {
+  /**
+   * Starts a download. Resolves once it is queued; follow it with `addListener`.
+   * A live stream is rejected with `LIVE_NOT_DOWNLOADABLE`.
+   */
+  async start(
+    videoId: string,
+    options: StartDownloadOptions = {}
+  ): Promise<void> {
+    await rejectLive(videoId, options.drmAuthToken);
     return NativeKinescopeModule.startDownload(parseVideoId(videoId), {
       height: options.height ?? 0,
       drmAuthToken: options.drmAuthToken ?? '',

@@ -21,13 +21,18 @@ All notable changes to this project will be documented in this file. See [standa
 * Props: `offline`, `repeat`, `textTrack`, `audioTrack`, `startTime`, `maxVideoHeight`, `background`, `autofocus`, `accentColor`, `showHeader`, `showFullscreenButton`, `showChaptersButton`, `showAttachments`, `showPlaybackRate`, `showSettingsButton`, `showSeekBar`, `showDuration`, `showPlayPauseButton`, `pictureInPicture`, `fullscreenOnRotate`, `transparent`, `showDefaultPoster`, `resizeMode`, `keyboardShortcuts`, `airPlay`, `nowPlaying`, `cast`, `videoScale`, `playlist`, `playlistItemId`, `customButtons`, `doNotTrack`, `autopause`, `playInBackground`
 * Events: `onBuffer`, `onPlaybackStateChanged`, `onQualityChange`, `onFullscreenChange`, `onPictureInPictureChange`, `onPlaylistItemSelect`, `onCustomButtonPress`, `onAttachmentPress`; `onLoad` reports `qualities`, `subtitles`, `audioTracks`
 * Ref: `play`, `pause`, `seek`, `seekBy`, `enterFullscreen`, `exitFullscreen`
-* `KinescopeDownloads`: offline downloads with FairPlay / Widevine offline licenses, progress events, pause, resume, removal; offline playback with `offline`
+* `KinescopeDownloads`: offline downloads with FairPlay / Widevine offline licenses, progress events, pause, resume, removal; offline playback with `offline`. A live stream is rejected with `LIVE_NOT_DOWNLOADABLE`
 * `Kinescope`: `configure({ endpoint })`, SDK version, `userAgent`, analytics listener, logs
 * Every Kinescope request sends `User-Agent: KinescopeReactNative/<version> (<platform> <os version>; <native SDK> <version>)`
 * `getVideo` / `fetchManifest`: full public metadata; `videoId` accepts Kinescope links
 * Android: `KinescopeVideoActivityHelper` for Picture-in-Picture
 * iOS: `KinescopeVideoOrientation` for fullscreen of landscape videos in portrait apps; without it the fullscreen button is hidden instead of the app terminating
-* `onError` with `DRM_NOT_SUPPORTED` for a protected video in the iOS Simulator or the Android emulator, where DRM cannot play
+* `onError` with `DRM_NOT_SUPPORTED` for a protected video in the iOS Simulator or the Android emulator, where DRM cannot play, and for a protected live stream on Android below 7.1
+* Props: `showSubtitlesButton`, `keepScreenOn`, `showLiveAwaitingCover`, `defaultPoster` and `liveAwaitingCover` (iOS)
+* Android: `showSettingsButton`, `showSeekBar`, `showDuration` and `showPlayPauseButton` work as on iOS
+* Android: the screen stays on while the video plays
+* Android: a live broadcast on air starts without the poster flashing before the first frame
+* Android: Picture-in-Picture shows only the video, whatever the app lays out around the player, and its button works in fullscreen too
 * Example app on React Native 0.88 with downloads and a playlist
 
 ### [1.3.3](https://github.com/kinescope/react-native-kinescope-video/compare/v1.3.2...v1.3.3) (2026-10-16)

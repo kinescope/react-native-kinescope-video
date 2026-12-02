@@ -38,6 +38,7 @@ import io.kinescope.sdk.chapters.KinescopeChaptersView
 import io.kinescope.sdk.download.VideoDownloadManager
 import io.kinescope.sdk.models.videos.KinescopeVideo
 import io.kinescope.sdk.player.KinescopeCastSession
+import io.kinescope.sdk.player.KinescopeDrmNotSupportedException
 import io.kinescope.sdk.player.KinescopePictureInPictureSession
 import io.kinescope.sdk.player.KinescopePlayerOptions
 import io.kinescope.sdk.player.KinescopeVideoPlayer
@@ -90,7 +91,14 @@ internal data class KinescopeVideoProps(
   var showDefaultPoster: Boolean = true,
   var showPlaybackRate: Boolean = true,
   var showChaptersButton: Boolean = true,
+  var showSettingsButton: Boolean = true,
+  var showSeekBar: Boolean = true,
+  var showDuration: Boolean = true,
+  var showPlayPauseButton: Boolean = true,
+  var showSubtitlesButton: Boolean = true,
   var showAttachments: Boolean = true,
+  var keepScreenOn: Boolean = false,
+  var showLiveAwaitingCover: Boolean = true,
   var fullscreenOnRotate: Boolean = false,
   var videoScale: Boolean = true,
   var cast: Boolean = false,
@@ -125,6 +133,11 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
 
   private var castSession: KinescopeCastSession? = null
   private var pictureInPictureSession: KinescopePictureInPictureSession? = null
+  /** The player view over the whole Activity window while in Picture-in-Picture. */
+  private var pipPlayerView: KinescopePlayerView? = null
+  private var pipOverlay: FrameLayout? = null
+  /** This player asked for PiP: it moves to the overlay once the window is in PiP. */
+  private var pipRequested = false
 
   private var didEmitLoad = false
   private var isBuffering = false
@@ -136,6 +149,10 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
   /** Quality of a downloaded video: the SDK has no metadata to label it. */
   private var offlineQuality: Pair<Int, String>? = null
   private var offlineTitle: String? = null
+  /** Posters `hideLivePosterBeforeFirstFrame` hid, until the first frame. */
+  private val hiddenLivePosters = mutableListOf<View>()
+  private var didRenderFirstFrame = false
+  private var keepsLivePoster = false
 
   private val handler = Handler(Looper.getMainLooper())
 
@@ -147,10 +164,10 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
   }
 
   private val activePlayerView: KinescopePlayerView
-    get() = fullscreenPlayerView ?: inlinePlayerView
+    get() = pipPlayerView ?: fullscreenPlayerView ?: inlinePlayerView
 
   private val allPlayerViews: List<KinescopePlayerView>
-    get() = listOfNotNull(inlinePlayerView, fullscreenPlayerView)
+    get() = listOfNotNull(inlinePlayerView, fullscreenPlayerView, pipPlayerView)
 
   init {
     setBackgroundColor(android.graphics.Color.BLACK)
@@ -178,7 +195,125 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     if (layoutPending) {
       measureAndLayout.run()
     }
-    true
+    val redraw = fixChromeBeforeDraw()
+    if (redraw && layoutPending) {
+      measureAndLayout.run()
+    }
+    // `false` skips this frame: the next one is drawn with the right chrome.
+    !redraw
+  }
+
+  /** The fullscreen dialog is another window with its own draw pass. */
+  private val fullscreenChromeBeforeDraw = android.view.ViewTreeObserver.OnPreDrawListener {
+    !fixChromeBeforeDraw()
+  }
+
+  /** @return `true` when the chrome changed and the frame has to be drawn again. */
+  private fun fixChromeBeforeDraw(): Boolean {
+    var redraw = enforceChromeFlags()
+    allPlayerViews.forEach {
+      if (hideLivePosterBeforeFirstFrame(it)) redraw = true
+      if (hideStaleLiveBadge(it)) redraw = true
+    }
+    return redraw
+  }
+
+  /**
+   * The SDK shows the Live badge for a broadcast and never hides it: a video loaded into the
+   * same view after a broadcast would keep it.
+   */
+  private fun hideStaleLiveBadge(view: KinescopePlayerView): Boolean {
+    val video = player?.getVideo() ?: return false
+    if (video.isLive || video.live != null) return false
+    val badge = view.findViewById<View>(io.kinescope.sdk.R.id.live_data_ll) ?: return false
+    if (badge.visibility != View.VISIBLE) return false
+    badge.visibility = View.GONE
+    return true
+  }
+
+  /**
+   * `applyTemplateOptions()` and `refreshPlayerChrome()` reset the `show*` flags from
+   * `controls` (`syncLegacyChromeFlags`), and the SDK calls them itself too. The flags of the
+   * props are put back before each draw, and the chrome is laid out again with
+   * `setIsFullscreen`, which keeps the view's own state and does not reset them.
+   */
+  private fun enforceChromeFlags(): Boolean {
+    val player = player ?: return false
+    val options = player.kinescopePlayerOptions
+    val controls = props.controls
+    val playPause = controls && props.showPlayPauseButton
+    val seekBar = controls && props.showSeekBar
+    val duration = controls && props.showDuration
+    val settings = controls && props.showSettingsButton
+    // Subtitles go into the stream only when the button is on while the video loads.
+    val subtitles = props.showSubtitlesButton || player.getVideo() == null
+    if (options.showPlayPauseButton == playPause &&
+      options.showSeekBar == seekBar &&
+      options.showDuration == duration &&
+      options.showOptionsButton == settings &&
+      options.showSubtitlesButton == subtitles
+    ) {
+      return false
+    }
+    options.showPlayPauseButton = playPause
+    options.showSeekBar = seekBar
+    options.showDuration = duration
+    options.showOptionsButton = settings
+    options.showSubtitlesButton = subtitles
+    inlinePlayerView.setIsFullscreen(false)
+    fullscreenPlayerView?.setIsFullscreen(true)
+    pipPlayerView?.setIsFullscreen(false)
+    return true
+  }
+
+  /**
+   * A broadcast on air that starts by itself: the SDK shows the default poster, then the
+   * video poster with the live badge, then the first frame. The poster stays hidden until
+   * the first frame instead, like in the web player.
+   */
+  private fun hideLivePosterBeforeFirstFrame(view: KinescopePlayerView): Boolean {
+    // `starts_at` passed or missing does not mean the broadcast is on air: after a playback
+    // error before the first frame the poster stays, or the view would be left black.
+    if (keepsLivePoster) return false
+    val poster = view.findViewById<View>(io.kinescope.sdk.R.id.poster_iv) ?: return false
+    if (poster.visibility != View.VISIBLE) return false
+    val player = player ?: return false
+    val video = player.getVideo() ?: return false
+    val exoPlayer = player.exoPlayer ?: return false
+    if (!video.isLive || !exoPlayer.playWhenReady || KinescopeMappings.isLiveNotStarted(video.live?.startsAt)) {
+      return false
+    }
+    poster.visibility = View.GONE
+    hiddenLivePosters.add(poster)
+    return true
+  }
+
+  /** A live stream failed before its first frame: the posters hidden for it come back. */
+  private fun restoreLivePosters() {
+    keepsLivePoster = true
+    hiddenLivePosters.forEach { it.visibility = View.VISIBLE }
+    hiddenLivePosters.clear()
+  }
+
+  /**
+   * The SDK has the awaiting cover and the start date line but never shows them by itself:
+   * they are shown here for a broadcast that has not started, like the SDK demo app does.
+   * The cover is a no-op with `showLiveAwaitingCover={false}`.
+   */
+  private fun showLiveAwaitingCoverIfNeeded(view: KinescopePlayerView) {
+    val video = player?.getVideo() ?: return
+    val startsAt = video.live?.startsAt
+    if (video.isLive && KinescopeMappings.isLiveNotStarted(startsAt)) {
+      view.showLiveAwaitingCover()
+      startsAt?.let { view.showLiveStartDate(it) }
+    }
+  }
+
+  /** The screen stays on while the video plays, and all the time with `keepScreenOn`. */
+  private fun updateKeepScreenOn() {
+    val on = props.keepScreenOn || player?.exoPlayer?.isPlaying == true
+    keepScreenOn = on
+    fullscreenPlayerView?.keepScreenOn = on
   }
 
   @Suppress("SENSELESS_COMPARISON")
@@ -298,6 +433,8 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     applyRate()
     applyMaxVideoHeight()
     attachSessions()
+    enforceChromeFlags()
+    updateKeepScreenOn()
 
     emit(KinescopeVideoEvent.EVENT_LOAD_START)
 
@@ -311,7 +448,10 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
       onSuccess = { loaded ->
         if (this.player !== player) return@loadVideo
         video = loaded
-        allPlayerViews.forEach { it.applyTemplateOptions() }
+        allPlayerViews.forEach {
+          it.applyTemplateOptions()
+          showLiveAwaitingCoverIfNeeded(it)
+        }
         applyPlayerViewProps()
         applyVolume()
         applyRate()
@@ -322,7 +462,8 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
       },
       onFailed = { error ->
         if (this.player !== player) return@loadVideo
-        emitError(error?.message ?: "Video failed to load", "LOAD_FAILED")
+        val code = if (error is KinescopeDrmNotSupportedException) "DRM_NOT_SUPPORTED" else "LOAD_FAILED"
+        emitError(error?.message ?: "Video failed to load", code)
       },
     )
   }
@@ -402,6 +543,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     options.showDefaultPoster = props.showDefaultPoster
     options.showChaptersButton = props.showChaptersButton
     options.showAttachments = props.showAttachments
+    options.showLiveAwaitingCover = props.showLiveAwaitingCover
     options.videoScale = props.videoScale
     options.showCastButton = props.cast
     options.showPlaylistButton = props.playlist.isNotEmpty()
@@ -433,6 +575,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
       previous.showDefaultPoster != props.showDefaultPoster ||
       previous.showChaptersButton != props.showChaptersButton ||
       previous.showAttachments != props.showAttachments ||
+      previous.showLiveAwaitingCover != props.showLiveAwaitingCover ||
       previous.videoScale != props.videoScale ||
       previous.cast != props.cast ||
       previous.pictureInPicture != props.pictureInPicture ||
@@ -486,6 +629,10 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     if (previous.fullscreenOnRotate != props.fullscreenOnRotate) {
       updateRotationListener()
     }
+    if (previous.keepScreenOn != props.keepScreenOn) {
+      updateKeepScreenOn()
+    }
+    enforceChromeFlags()
     if (previous.paused != props.paused) {
       if (props.paused) player.pause() else player.play()
     }
@@ -688,22 +835,84 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
         player = { player },
         additionalPlayerViews = { listOfNotNull(fullscreenPlayerView) },
       )
-      session.onEnteringPip = { emitPictureInPicture(true) }
-      session.onExitingPip = { emitPictureInPicture(false) }
+      session.onEnteringPip = {
+        pipRequested = true
+        emitPictureInPicture(true)
+      }
+      session.onExitingPip = {
+        pipRequested = false
+        unhostPictureInPicture()
+        emitPictureInPicture(false)
+      }
       session.attach()
       pictureInPictureSession = session
-      KinescopeVideoActivityHelper.register(session)
+      sharePictureInPictureButton()
+      // The SDK waits for a layout of the inline view before it asks for PiP: the player
+      // moves only once the window is in PiP.
+      KinescopeVideoActivityHelper.register(session) { inPictureInPicture ->
+        if (inPictureInPicture && pipRequested) hostPictureInPicture()
+      }
     } else if (!wantsPip && pictureInPictureSession != null) {
       detachPictureInPicture()
     }
     bindLifecycle()
   }
 
+  /** The SDK session sets the PiP button of the views it sees on attach: the later ones get it here. */
+  private fun sharePictureInPictureButton() {
+    val callback = allPlayerViews.firstNotNullOfOrNull { it.onPictureInPictureButtonCallback } ?: return
+    allPlayerViews.forEach { it.onPictureInPictureButtonCallback = callback }
+  }
+
   private fun detachPictureInPicture() {
     val session = pictureInPictureSession ?: return
     pictureInPictureSession = null
+    pipRequested = false
     KinescopeVideoActivityHelper.unregister(session)
     session.detach()
+  }
+
+  /**
+   * In Picture-in-Picture the system shows the whole Activity window scaled down, laid out by
+   * React Native as the app screen: the status bar margin, the views around the player. For the
+   * PiP time the player moves to a black view over the whole window, like the fullscreen dialog.
+   * Called before the SDK session hears of PiP, so it prepares this view for it.
+   */
+  private fun hostPictureInPicture() {
+    if (pipPlayerView != null) return
+    val player = player ?: return
+    val activity = reactContext.currentActivity ?: return
+    val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+    // The dialog is a window of its own: PiP shows the Activity window.
+    exitFullscreen()
+
+    val pipView = KinescopePlayerView(activity)
+    configurePlayerView(pipView)
+    val overlay = FrameLayout(activity).apply {
+      setBackgroundColor(android.graphics.Color.BLACK)
+      // Touches must not reach the React views under it while the PiP window opens.
+      isClickable = true
+      addView(pipView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+    content.addView(overlay, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    pipOverlay = overlay
+    pipPlayerView = pipView
+    KinescopePlayerView.switchTargetView(inlinePlayerView, pipView, player)
+    pipView.applyTemplateOptions()
+    applyOfflineQuality(pipView)
+    applyOfflineTitle(pipView)
+    applyVolume()
+    applyPlayerViewProps()
+  }
+
+  private fun unhostPictureInPicture() {
+    val pipView = pipPlayerView ?: return
+    val overlay = pipOverlay
+    pipPlayerView = null
+    pipOverlay = null
+    player?.let { KinescopePlayerView.switchTargetView(pipView, inlinePlayerView, it) }
+    // The SDK looks for a closed PiP window in a post on this view: the view goes after it.
+    handler.post { (overlay?.parent as? ViewGroup)?.removeView(overlay) }
   }
 
   private fun emitPictureInPicture(active: Boolean) {
@@ -759,19 +968,25 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     fullscreenPlayerView = fullscreenView
     KinescopePlayerView.switchTargetView(inlinePlayerView, fullscreenView, player)
     fullscreenView.setIsFullscreen(true)
+    sharePictureInPictureButton()
     // A new view starts from the SDK defaults: the chrome props have to be applied to it too.
     fullscreenView.applyTemplateOptions()
+    showLiveAwaitingCoverIfNeeded(fullscreenView)
     applyOfflineQuality(fullscreenView)
     applyOfflineTitle(fullscreenView)
     applyVolume()
     applyPlayerViewProps()
     lockOrientationForFullscreen(activity)
+    fullscreenView.viewTreeObserver.addOnPreDrawListener(fullscreenChromeBeforeDraw)
+    updateKeepScreenOn()
     emit(KinescopeVideoEvent.EVENT_FULLSCREEN, Arguments.createMap().apply { putBoolean("isFullscreen", true) })
   }
 
   fun exitFullscreen() {
     val dialog = fullscreenDialog ?: return
     val fullscreenView = fullscreenPlayerView
+    fullscreenView?.viewTreeObserver?.removeOnPreDrawListener(fullscreenChromeBeforeDraw)
+    fullscreenView?.keepScreenOn = false
     fullscreenDialog = null
     fullscreenPlayerView = null
     fullscreenByRotation = false
@@ -879,8 +1094,10 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     if (player?.exoPlayer?.isPlaying == true) {
       emit(KinescopeVideoEvent.EVENT_PLAYBACK_STATE, Arguments.createMap().apply { putBoolean("isPlaying", false) })
     }
+    unhostPictureInPicture()
     exitFullscreen()
     dismissMenus(inlinePlayerView)
+    inlinePlayerView.hideLiveStartDate()
     stopProgress()
     rotationListener.disable()
     castSession?.release()
@@ -903,6 +1120,10 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     didReportDrmUnsupported = false
     offlineQuality = null
     offlineTitle = null
+    hiddenLivePosters.clear()
+    didRenderFirstFrame = false
+    keepsLivePoster = false
+    updateKeepScreenOn()
   }
 
   // endregion
@@ -929,6 +1150,7 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+      updateKeepScreenOn()
       emit(
         KinescopeVideoEvent.EVENT_PLAYBACK_STATE,
         Arguments.createMap().apply { putBoolean("isPlaying", isPlaying) },
@@ -945,7 +1167,13 @@ class KinescopeVideoView(private val reactContext: ThemedReactContext) : FrameLa
       }
     }
 
+    override fun onRenderedFirstFrame() {
+      didRenderFirstFrame = true
+      hiddenLivePosters.clear()
+    }
+
     override fun onPlayerError(error: PlaybackException) {
+      if (!didRenderFirstFrame) restoreLivePosters()
       val isDrmError = error.errorCode in
         PlaybackException.ERROR_CODE_DRM_UNSPECIFIED..PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED
       if (isDrmError && isEmulator) {

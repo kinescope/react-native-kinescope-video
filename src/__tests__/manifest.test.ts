@@ -98,7 +98,7 @@ describe('fetchManifest', () => {
   it('maps the metadata', async () => {
     expect(await fetchManifest(ID)).toEqual({
       id: 'uuid',
-      type: 'vod',
+      type: 'live',
       workspaceId: 'w',
       projectId: 'p',
       folderId: 'f',
@@ -147,6 +147,16 @@ describe('fetchManifest', () => {
       hlsLink: 'https://hls',
       dashLink: 'https://dash',
     });
+  });
+
+  it('keeps the type of a video without a live block', async () => {
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: 'x', type: 'vod', title: 'Video' }),
+    }));
+    const video = await fetchManifest(ID);
+    expect(video.type).toBe('vod');
   });
 
   it('handles a video without optional fields', async () => {

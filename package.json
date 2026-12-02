@@ -43,6 +43,7 @@
     "test:ios": "cd example/ios && xcodebuild test -workspace ReactNativeKinescopeVideoExample.xcworkspace -scheme ReactNativeKinescopeVideo-Unit-Tests -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -quiet",
     "e2e:android": "scripts/e2e-android.sh",
     "e2e:ios": "scripts/e2e-ios.sh",
+    "e2e:ios:device": "scripts/e2e-ios-device.sh",
     "version": "node scripts/sync-version.js && git add ios/KinescopeVersion.swift"
   },
   "keywords": [

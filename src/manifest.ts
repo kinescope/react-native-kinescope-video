@@ -98,7 +98,8 @@ function transformManifest(json: any): ManifestEventLoadTypes {
 
   return {
     id: json.id,
-    type: json.type,
+    // A live event comes as `type: 'vod'` with a `live` block, like the SDKs read it.
+    type: json.live ? 'live' : json.type,
     workspaceId: json.workspace_id,
     projectId: json.project_id,
     folderId: json.folder_id ?? undefined,

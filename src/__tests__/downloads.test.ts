@@ -36,11 +36,39 @@ const nativeDownload = (patch: object = {}) => ({
   ...patch,
 });
 
+const manifest = (type: string) =>
+  jest.fn(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ id: 'x', type, title: 'Title' }),
+  }));
+
 beforeEach(() => {
   jest.clearAllMocks();
+  (globalThis as any).fetch = manifest('vod');
 });
 
 describe('KinescopeDownloads', () => {
+  it('turns down a live stream before the native call', async () => {
+    (globalThis as any).fetch = manifest('live');
+    await expect(KinescopeDownloads.start(ID)).rejects.toMatchObject({
+      code: 'LIVE_NOT_DOWNLOADABLE',
+    });
+    await expect(KinescopeDownloads.getQualities(ID)).rejects.toMatchObject({
+      code: 'LIVE_NOT_DOWNLOADABLE',
+    });
+    expect(native.default.startDownload).not.toHaveBeenCalled();
+    expect(native.default.getDownloadQualities).not.toHaveBeenCalled();
+  });
+
+  it('leaves the error to the native side when the metadata does not load', async () => {
+    (globalThis as any).fetch = jest.fn(async () => {
+      throw new Error('offline');
+    });
+    await KinescopeDownloads.start(ID);
+    expect(native.default.startDownload).toHaveBeenCalled();
+  });
+
   it('getQualities parses the id and maps the result', async () => {
     native.default.getDownloadQualities!.mockImplementation(async () => [
       { name: '720p', height: 720 },

@@ -4,6 +4,8 @@ import { getConfig, setConfig, type KinescopeConfig } from './config';
 
 export type { KinescopeConfig };
 
+let analyticsListeners = 0;
+
 export type KinescopeAnalyticsEvent = {
   /** `play`, `pause`, `seek`, `qualitychanged`, … */
   event: string;
@@ -58,7 +60,23 @@ export const Kinescope = {
   addAnalyticsListener(
     listener: (event: KinescopeAnalyticsEvent) => void
   ): EventSubscription {
+    analyticsListeners += 1;
     NativeKinescopeModule.setAnalyticsEnabled(true);
-    return NativeKinescopeModule.onAnalyticsEvent(listener);
+    const subscription = NativeKinescopeModule.onAnalyticsEvent(listener);
+    let removed = false;
+    return {
+      remove() {
+        if (removed) {
+          return;
+        }
+        removed = true;
+        subscription.remove();
+        analyticsListeners -= 1;
+        // The players stop sending the events once nobody listens.
+        if (analyticsListeners === 0) {
+          NativeKinescopeModule.setAnalyticsEnabled(false);
+        }
+      },
+    };
   },
 };

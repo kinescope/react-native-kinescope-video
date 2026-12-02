@@ -24,7 +24,15 @@ LOG_PID=$!
 trap 'kill $LOG_PID 2>/dev/null || true; rm -f "$LOG_FILE"' EXIT
 sleep 2
 # A launch argument goes to NSUserDefaults; `simctl openurl` would stop at a confirmation dialog.
-xcrun simctl launch booted "$BUNDLE_ID" -kinescopeSelfTest 1 >/dev/null
+# The Simulator plays through the Mac speakers: `-kinescopeSelfTestSilent` keeps the players at
+# volume 0.
+# E2E_ONLY="load,downloads" runs only the steps whose names start with these.
+ONLY_ARGS=()
+if [ -n "${E2E_ONLY:-}" ]; then
+  ONLY_ARGS=(-kinescopeSelfTestOnly "$E2E_ONLY")
+fi
+xcrun simctl launch booted "$BUNDLE_ID" -kinescopeSelfTest 1 -kinescopeSelfTestSilent 1 \
+  ${ONLY_ARGS[@]+"${ONLY_ARGS[@]}"} >/dev/null
 
 handled=" "
 started=$(date +%s)

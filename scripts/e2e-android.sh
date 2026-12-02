@@ -14,6 +14,16 @@ APK="${1:-example/android/app/build/outputs/apk/debug/app-debug.apk}"
 TIMEOUT_SECONDS="${E2E_TIMEOUT:-1200}"
 
 "$ADB" wait-for-device
+# The test runs silent: the media volume is 0 and comes back at the end.
+MEDIA_VOLUME=$("$ADB" shell cmd media_session volume --stream 3 --get 2>/dev/null \
+  | sed -nE 's/.*volume is ([0-9]+).*/\1/p' | head -1)
+set_media_volume() {
+  # `cmd audio` (Android 14+) sets 0 too; `media_session` is there on older versions.
+  "$ADB" shell cmd audio set-volume 3 "$1" >/dev/null 2>&1 ||
+    "$ADB" shell cmd media_session volume --stream 3 --set "$1" >/dev/null 2>&1 || true
+}
+set_media_volume 0
+trap '[ -n "$MEDIA_VOLUME" ] && set_media_volume "$MEDIA_VOLUME"' EXIT
 "$ADB" install -r "$APK" >/dev/null
 "$ADB" reverse tcp:8081 tcp:8081 >/dev/null 2>&1 || true
 "$ADB" shell settings put system accelerometer_rotation 0

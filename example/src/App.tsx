@@ -26,6 +26,12 @@ const VIDEOS = [
   { title: 'Subtitles', id: '4CCHqgs4MkL33akyL7jJtS' },
   { title: 'Chapters', id: 'mMLazQrkPgThuhB7kkzQ69' },
   { title: 'DRM', id: 'eNWM8F6wbVTVa8fBeR66y6' },
+  // A live stream cannot be downloaded: it is left out of Downloads.
+  {
+    title: 'Live',
+    id: 'https://kinescope.io/0cCWjgHFErjugfpv4RTYi3',
+    live: true,
+  },
 ];
 
 function useDownloads() {
@@ -305,7 +311,7 @@ export default function App() {
         )}
 
         <Text style={styles.section}>Downloads</Text>
-        {VIDEOS.map((video) => {
+        {VIDEOS.filter((video) => !video.live).map((video) => {
           const item = downloads[video.id];
           return (
             <View key={video.id} style={styles.download}>

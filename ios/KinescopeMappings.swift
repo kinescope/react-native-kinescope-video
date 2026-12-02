@@ -46,6 +46,7 @@ enum KinescopeMappings {
                               pictureInPicture: Bool,
                               showSettingsButton: Bool,
                               showChaptersButton: Bool,
+                              showSubtitlesButton: Bool = true,
                               showAttachments: Bool,
                               airPlay: Bool) -> [KinescopePlayerOption] {
     // Downloads go through `KinescopeDownloads`, which keeps the state the app shows.
@@ -62,6 +63,9 @@ enum KinescopeMappings {
     if !showChaptersButton {
       options.append(.chapters)
     }
+    if !showSubtitlesButton {
+      options.append(.subtitles)
+    }
     if !showAttachments {
       options.append(.attachments)
     }
@@ -69,6 +73,18 @@ enum KinescopeMappings {
       options.append(.airPlay)
     }
     return options
+  }
+
+  /// Image URI from `Image.resolveAssetSource`: a URL (`file://`, `http://`) or a file path.
+  static func imageURL(_ uri: String) -> URL? {
+    let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else {
+      return nil
+    }
+    if let url = URL(string: trimmed), url.scheme != nil {
+      return url
+    }
+    return URL(fileURLWithPath: trimmed)
   }
 
   /// `resizeMode` prop → video gravity.

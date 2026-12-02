@@ -36,26 +36,34 @@ object KinescopeVideoActivityHelper {
   @JvmStatic
   var pictureInPictureEnabled: Boolean = false
 
-  private val sessions = mutableListOf<WeakReference<KinescopePictureInPictureSession>>()
+  private class Registration(
+    val session: WeakReference<KinescopePictureInPictureSession>,
+    /** Called before the session hears of the change. */
+    val onModeChanged: (Boolean) -> Unit,
+  )
 
-  internal fun register(session: KinescopePictureInPictureSession) {
-    sessions.removeAll { it.get() == null || it.get() === session }
-    sessions.add(WeakReference(session))
+  private val registrations = mutableListOf<Registration>()
+
+  internal fun register(session: KinescopePictureInPictureSession, onModeChanged: (Boolean) -> Unit) {
+    registrations.removeAll { it.session.get() == null || it.session.get() === session }
+    registrations.add(Registration(WeakReference(session), onModeChanged))
   }
 
   internal fun unregister(session: KinescopePictureInPictureSession) {
-    sessions.removeAll { it.get() == null || it.get() === session }
+    registrations.removeAll { it.session.get() == null || it.session.get() === session }
   }
 
   @JvmStatic
   fun onStop() {
-    sessions.mapNotNull { it.get() }.forEach { it.onStop() }
+    registrations.mapNotNull { it.session.get() }.forEach { it.onStop() }
   }
 
   @JvmStatic
   fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
-    sessions.mapNotNull { it.get() }.forEach {
-      it.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+    registrations.toList().forEach { registration ->
+      val session = registration.session.get() ?: return@forEach
+      registration.onModeChanged(isInPictureInPictureMode)
+      session.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
     }
   }
 }

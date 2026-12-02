@@ -132,7 +132,16 @@ export interface NativeProps extends ViewProps {
   showDuration?: CodegenTypes.WithDefault<boolean, true>;
   showPlayPauseButton?: CodegenTypes.WithDefault<boolean, true>;
   showChaptersButton?: CodegenTypes.WithDefault<boolean, true>;
+  showSubtitlesButton?: CodegenTypes.WithDefault<boolean, true>;
   showAttachments?: CodegenTypes.WithDefault<boolean, true>;
+  /** Keep the screen on while the player is on screen, paused too. */
+  keepScreenOn?: CodegenTypes.WithDefault<boolean, false>;
+  /** Live: a cover until the broadcast starts. */
+  showLiveAwaitingCover?: CodegenTypes.WithDefault<boolean, true>;
+  /** iOS: image URI in place of the built-in poster. */
+  defaultPosterUri?: CodegenTypes.WithDefault<string, ''>;
+  /** iOS: image URI in place of the built-in live cover. */
+  liveAwaitingCoverUri?: CodegenTypes.WithDefault<string, ''>;
   fullscreenOnRotate?: CodegenTypes.WithDefault<boolean, false>;
   keyboardShortcuts?: CodegenTypes.WithDefault<boolean, true>;
   videoScale?: CodegenTypes.WithDefault<boolean, true>;

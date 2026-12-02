@@ -86,4 +86,14 @@ class KinescopeMappingsTest {
     assertEquals("https://video.example.com/", KinescopeMappings.normalizeEndpoint("https://video.example.com/"))
     assertEquals("http://localhost:8080/", KinescopeMappings.normalizeEndpoint("http://localhost:8080"))
   }
+
+  @Test
+  fun liveNotStarted() {
+    val now = 1_800_000_000_000L
+    assertEquals(true, KinescopeMappings.isLiveNotStarted("2027-12-02T09:33:39.070852Z", now))
+    assertEquals(false, KinescopeMappings.isLiveNotStarted("2026-12-02T09:33:39Z", now))
+    assertEquals(false, KinescopeMappings.isLiveNotStarted(null, now))
+    assertEquals(false, KinescopeMappings.isLiveNotStarted("", now))
+    assertEquals(false, KinescopeMappings.isLiveNotStarted("soon", now))
+  }
 }

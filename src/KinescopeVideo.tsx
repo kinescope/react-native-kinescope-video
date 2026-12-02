@@ -8,7 +8,11 @@ import {
   type ElementRef,
   type ForwardedRef,
 } from 'react';
-import type { NativeSyntheticEvent } from 'react-native';
+import {
+  Image,
+  type ImageSourcePropType,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import NativeKinescopeVideoView, {
   Commands,
   type NativeAttachmentEvent,
@@ -55,6 +59,16 @@ function normalizeTextTrack(
     return 'off';
   }
   return textTrack ?? '';
+}
+
+/** URI of an image prop: `require('./poster.png')` or `{ uri }`. */
+function imageUri(source: ImageSourcePropType | undefined): string {
+  // `[{ uri }]` is an image source too: the native side takes one URI.
+  const single = Array.isArray(source) ? source[0] : source;
+  if (single === undefined || single === null) {
+    return '';
+  }
+  return Image.resolveAssetSource(single)?.uri ?? '';
 }
 
 /** Keeps the latest value without re-running effects that read it. */
@@ -171,7 +185,12 @@ function KinescopeVideo(
     showDuration = true,
     showPlayPauseButton = true,
     showChaptersButton = true,
+    showSubtitlesButton = true,
     showAttachments = true,
+    keepScreenOn = false,
+    showLiveAwaitingCover = true,
+    defaultPoster,
+    liveAwaitingCover,
     fullscreenOnRotate = false,
     keyboardShortcuts = true,
     videoScale = true,
@@ -362,7 +381,12 @@ function KinescopeVideo(
       showDuration={showDuration}
       showPlayPauseButton={showPlayPauseButton}
       showChaptersButton={showChaptersButton}
+      showSubtitlesButton={showSubtitlesButton}
       showAttachments={showAttachments}
+      keepScreenOn={keepScreenOn}
+      showLiveAwaitingCover={showLiveAwaitingCover}
+      defaultPosterUri={imageUri(defaultPoster)}
+      liveAwaitingCoverUri={imageUri(liveAwaitingCover)}
       fullscreenOnRotate={fullscreenOnRotate}
       keyboardShortcuts={keyboardShortcuts}
       videoScale={videoScale}

@@ -180,7 +180,15 @@ A full demo (player, playlist, downloads) is in [example](./example/src/App.tsx)
 | `showChaptersButton` | `boolean` | `true` | Shown when the video has chapters |
 | `showAttachments` | `boolean` | `true` | Attachments of the video in the player menu |
 | `showPlaybackRate` | `boolean` | `true` | Speed row in the settings menu |
-| `showSettingsButton`, `showSeekBar`, `showDuration`, `showPlayPauseButton` | `boolean` | `true` | iOS. On Android the SDK derives them from `controls` |
+| `showSettingsButton` | `boolean` | `true` | Settings button (the "⋯" menu on narrow Android players) |
+| `showSeekBar` | `boolean` | `true` | Timeline |
+| `showDuration` | `boolean` | `true` | Current time and duration. Android shows the time in the narrow inline layout anyway |
+| `showPlayPauseButton` | `boolean` | `true` | Play / pause button in the middle |
+| `showSubtitlesButton` | `boolean` | `true` | Subtitles (CC) button. With `false` subtitles are turned on only by `textTrack` |
+| `keepScreenOn` | `boolean` | `false` | Keep the screen on while the player is on screen: paused, buffering or waiting for a live broadcast. During playback the screen stays on anyway |
+| `showLiveAwaitingCover` | `boolean` | `true` | Live: a cover until the broadcast starts |
+| `defaultPoster` | `ImageSourcePropType` | | iOS: image in place of the built-in poster when the video has none |
+| `liveAwaitingCover` | `ImageSourcePropType` | | iOS: image in place of the built-in cover before a live broadcast starts |
 | `pictureInPicture` | `boolean` | `true` | PiP button. Android needs the [Activity setup](#android) |
 | `fullscreenOnRotate` | `boolean` | `false` | Open fullscreen when a landscape video is turned to landscape |
 | `transparent` | `boolean` | `false` | No black backdrop |
@@ -201,7 +209,9 @@ A full demo (player, playlist, downloads) is in [example](./example/src/App.tsx)
 
 `style` and the other `View` props are supported.
 
-On iOS `showFullscreenButton`, `pictureInPicture`, `showSettingsButton`, `showChaptersButton`, `showAttachments`, `airPlay` and `customButtons` apply when the video loads: a change reloads it.
+On iOS `showFullscreenButton`, `pictureInPicture`, `showSettingsButton`, `showChaptersButton`, `showSubtitlesButton`, `showAttachments`, `airPlay` and `customButtons` apply when the video loads: a change reloads it.
+
+Live streams play with the same `videoId` (or link) as videos: the player shows the Live badge, a cover until the broadcast starts and seeks within the DVR window.
 
 ### Events
 
@@ -220,7 +230,7 @@ On iOS `showFullscreenButton`, `pictureInPicture`, `showSettingsButton`, `showCh
 | `onCustomButtonPress` | `{ id }` |
 | `onAttachmentPress` | `{ id, title, url, filename }`. Android; iOS downloads attachments itself |
 | `onEnd` | |
-| `onError` | `{ error: { message, code } }`. `code`: `LOAD_FAILED`, `PLAYBACK_FAILED`, `PLAYBACK_STALLED`, `NOT_DOWNLOADED`, `DRM_NOT_SUPPORTED`, `FULLSCREEN_UNSUPPORTED`, or an ExoPlayer error name |
+| `onError` | `{ error: { message, code } }`. `code`: `LOAD_FAILED`, `PLAYBACK_FAILED`, `PLAYBACK_STALLED`, `NOT_DOWNLOADED`, `DRM_NOT_SUPPORTED` (also a protected live stream on Android below 7.1), `FULLSCREEN_UNSUPPORTED`, or an ExoPlayer error name |
 | `onManifestLoadStart`, `onManifestLoad`, `onManifestError` | Metadata from [`getVideo`](#video-metadata), requested only when one of them is set |
 
 ### Ref
@@ -279,6 +289,8 @@ await KinescopeDownloads.isDownloaded(videoId);
 ```
 
 `state`: `queued`, `downloading`, `paused`, `completed`, `failed`, `removed`.
+
+A live stream cannot be downloaded: `start` and `getQualities` reject it with the `LIVE_NOT_DOWNLOADABLE` code.
 
 - iOS: HLS download through `AVAssetDownloadURLSession` with a persistent FairPlay key. Downloads continue in the background and resume after the app restarts. FairPlay does not work in the Simulator.
 - Android: media3 download service of the SDK. A protected video gets an offline Widevine license before the download starts and plays without a network. `drmAuthToken` of `start` goes into the license request. `bytesDownloaded` is reported on Android only.

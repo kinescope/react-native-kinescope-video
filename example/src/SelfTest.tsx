@@ -4,6 +4,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Settings,
   StyleSheet,
   Text,
   View,
@@ -23,6 +24,8 @@ import KinescopeVideo, {
 const LONG = '4CCHqgs4MkL33akyL7jJtS';
 /** 72 s, portrait, chapters, one quality. */
 const SHORT = 'mMLazQrkPgThuhB7kkzQ69';
+/** Test live stream: skipped when it is off the air. */
+const LIVE = 'https://kinescope.io/0cCWjgHFErjugfpv4RTYi3';
 
 type Event = { name: string; data: any; at: number };
 type Result = { name: string; ok: boolean; detail: string };
@@ -30,6 +33,23 @@ type PlayerProps = Partial<KinescopeVideoProps> & { videoId: string };
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(() => resolve(), ms));
+
+/**
+ * iOS: `-kinescopeSelfTestOnly "load,ref.seek"` runs only the steps whose names start with one
+ * of these. Steps lean on the ones before them: name those too.
+ */
+const ONLY: string[] =
+  Platform.OS === 'ios'
+    ? String(Settings.get('kinescopeSelfTestOnly') ?? '')
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean)
+    : [];
+
+/** iOS: `-kinescopeSelfTestSilent 1` (scripts/e2e-ios.sh) plays everything at volume 0. */
+const SILENT =
+  Platform.OS === 'ios' && Boolean(Settings.get('kinescopeSelfTestSilent'));
+const SILENT_PROPS: Partial<KinescopeVideoProps> = SILENT ? { volume: 0 } : {};
 
 class Check extends Error {}
 /** A step that cannot run on this platform. */
@@ -135,6 +155,9 @@ export default function SelfTest({
   const run = async () => {
     const list: Result[] = [];
     const test = async (name: string, body: () => Promise<string | void>) => {
+      if (ONLY.length > 0 && !ONLY.some((prefix) => name.startsWith(prefix))) {
+        return;
+      }
       setRunning(name);
       try {
         const detail = (await body()) ?? '';
@@ -148,6 +171,16 @@ export default function SelfTest({
         } else {
           list.push({ name, ok: false, detail });
           console.log(`SELFTEST FAIL ${name} ${detail}`);
+          // The last events of the players, with the time before the failure, for the logs.
+          const now = Date.now();
+          const trace = events.current
+            .slice(-15)
+            .map(
+              (event) =>
+                `${((event.at - now) / 1000).toFixed(1)}s ${event.name} ${JSON.stringify(event.data)}`
+            )
+            .join(' | ');
+          console.log(`SELFTEST TRACE ${name} ${trace}`);
         }
       }
       setResults([...list]);
@@ -356,10 +389,11 @@ export default function SelfTest({
       updateA({ muted: true });
       console.log('SELFTEST MARK muted');
       await sleep(6000);
-      updateA({ muted: false, volume: 0.5 });
+      // The marks are for a check of the volumes outside: a silent run keeps them at 0.
+      updateA({ muted: false, volume: SILENT ? 0 : 0.5 });
       console.log('SELFTEST MARK volume 0.5');
       await sleep(6000);
-      updateA({ volume: 1 });
+      updateA({ volume: SILENT ? 0 : 1 });
       console.log('SELFTEST MARK volume 1');
       await sleep(6000);
     });
@@ -408,11 +442,20 @@ export default function SelfTest({
     await test('progressUpdateInterval=1000', async () => {
       updateA({ progressUpdateInterval: 1000 });
       await sleep(1000);
-      const since = Date.now();
-      await sleep(4100);
-      const count = events.current.filter(
-        (event) => event.name === 'A.progress' && event.at >= since
-      ).length;
+      // A window with buffering has fewer events: it is measured again.
+      let count = 0;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const since = Date.now();
+        await sleep(4100);
+        const window = events.current.filter((event) => event.at >= since);
+        count = window.filter((event) => event.name === 'A.progress').length;
+        const buffered = window.some(
+          (event) => event.name === 'A.buffer' && event.data.isBuffering
+        );
+        if (!buffered) {
+          break;
+        }
+      }
       updateA({ progressUpdateInterval: 250 });
       expect(count >= 3 && count <= 6, `${count} events in 4 s`);
       return `${count} events in 4 s`;
@@ -459,7 +502,12 @@ export default function SelfTest({
         startTime: 66,
       });
       await waitFor('A.load');
-      await sleep(10000);
+      // The last 6 s and the wrap, with time for buffering on a slow network.
+      const start = Date.now();
+      while (Date.now() - start < 30000 && (lastProgress() ?? 0) >= 10) {
+        await sleep(500);
+      }
+      await sleep(1000);
       const ended = events.current.some((event) => event.name === 'A.end');
       const position = lastProgress() ?? 0;
       expect(!ended, 'onEnd fired');
@@ -483,6 +531,27 @@ export default function SelfTest({
       await mountA({ videoId: 'not-a-real-video-id-123', paused: false });
       const error = await waitFor('A.error');
       return error.data.error.code;
+    });
+
+    await test('live stream: loads and plays', async () => {
+      const video = await getVideo(LIVE).catch(() => null);
+      if (video?.type !== 'live') {
+        throw new Skip(
+          `the test stream is not live (${video?.type ?? 'not found'})`
+        );
+      }
+      // A scheduled broadcast is `live` too, but has nothing to play yet.
+      const startsAt = video.liveStartsAt
+        ? Date.parse(video.liveStartsAt)
+        : NaN;
+      if (startsAt > Date.now()) {
+        throw new Skip(`the test stream starts at ${video.liveStartsAt}`);
+      }
+      await mountA({ videoId: LIVE, paused: false, keepScreenOn: true });
+      await waitFor('A.load', undefined, 20000);
+      await waitFor('A.playbackState', (data) => data.isPlaying, 20000);
+      noErrors();
+      return video.title;
     });
 
     await test('background=true plays without paused=false', async () => {
@@ -573,7 +642,7 @@ export default function SelfTest({
         await sleep(200);
       }
       expect(qualityOfA() === '360p', `A quality ${qualityOfA()}`);
-      updateB({ rate: 2, muted: false, volume: 0.3 });
+      updateB({ rate: 2, muted: false, volume: SILENT ? 0 : 0.3 });
       await sleep(3000);
       expect(
         !events.current.some(
@@ -612,9 +681,23 @@ export default function SelfTest({
       const removed = Date.now();
       setPropsB(null);
       await sleep(1500);
-      const before = progressOf('A');
-      await sleep(6000);
-      const moved = progressOf('A') - before;
+      // A window with buffering (the network that two players shared) is measured again.
+      let moved = 0;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const before = progressOf('A');
+        const since = Date.now();
+        await sleep(6000);
+        moved = progressOf('A') - before;
+        const buffered = events.current.some(
+          (event) =>
+            event.name === 'A.buffer' &&
+            event.data.isBuffering &&
+            event.at >= since
+        );
+        if (!buffered) {
+          break;
+        }
+      }
       const afterRemoval = events.current.filter(
         (event) =>
           event.name.startsWith('A.') &&
@@ -697,7 +780,16 @@ export default function SelfTest({
         showDuration: false,
         showPlayPauseButton: false,
         showChaptersButton: false,
+        showSubtitlesButton: false,
         showAttachments: false,
+        keepScreenOn: true,
+        showLiveAwaitingCover: false,
+        defaultPoster: {
+          uri: 'https://static.kinescopecdn.net/assets/event_default_poster.png',
+        },
+        liveAwaitingCover: {
+          uri: 'https://static.kinescopecdn.net/assets/event_default_poster.png',
+        },
         transparent: true,
         showDefaultPoster: false,
         resizeMode: 'cover',
@@ -728,6 +820,9 @@ export default function SelfTest({
         controls: false,
         resizeMode: 'stretch',
         accentColor: undefined,
+        showSeekBar: true,
+        showPlayPauseButton: true,
+        keepScreenOn: false,
         playlistItemId: SHORT,
         nowPlaying: false,
       });
@@ -755,7 +850,8 @@ export default function SelfTest({
     });
 
     await test('background pauses playback', async () => {
-      await mountA({ videoId: LONG, paused: false });
+      // With PiP allowed, an iPhone opens PiP when the app goes to the background: see below.
+      await mountA({ videoId: LONG, paused: false, pictureInPicture: false });
       await playing();
       const since = Date.now();
       deviceAction('background');
@@ -768,6 +864,29 @@ export default function SelfTest({
           event.at >= since
       );
       expect(paused, 'kept playing in the background');
+    });
+
+    await test('background with pictureInPicture: PiP or pause', async () => {
+      await mountA({ videoId: LONG, paused: false });
+      await playing();
+      const since = Date.now();
+      deviceAction('background');
+      await waitForAppState('background', since);
+      await waitForAppState('active', since);
+      const after = events.current.filter((event) => event.at >= since);
+      const pip = after.some(
+        (event) => event.name === 'A.pictureInPicture' && event.data.isActive
+      );
+      const paused = after.some(
+        (event) => event.name === 'A.playbackState' && !event.data.isPlaying
+      );
+      expect(pip || paused, 'kept playing in the background without PiP');
+      // Back in the app the PiP window has to close for the next steps.
+      if (pip) {
+        playerA.current?.pause();
+        await sleep(1500);
+      }
+      return pip ? 'PiP opened' : 'paused';
     });
 
     await test('playInBackground keeps playing', async () => {
@@ -802,6 +921,23 @@ export default function SelfTest({
 
     // Downloads
     setPropsA(null);
+    await test('downloads: a live stream is rejected', async () => {
+      const video = await getVideo(LIVE).catch(() => null);
+      if (video?.type !== 'live') {
+        throw new Skip(
+          `the test stream is gone (${video?.type ?? 'not found'})`
+        );
+      }
+      const error = await KinescopeDownloads.start(LIVE).then(
+        () => undefined,
+        (reason: { code?: string }) => reason
+      );
+      expect(
+        error?.code === 'LIVE_NOT_DOWNLOADABLE',
+        `code ${error?.code ?? 'none: the download started'}`
+      );
+    });
+
     await test('downloads: removeAll', async () => {
       await KinescopeDownloads.removeAll();
       await sleep(1500);
@@ -946,6 +1082,7 @@ export default function SelfTest({
       onPlaybackStateChanged: on('playbackState'),
       onQualityChange: on('quality'),
       onFullscreenChange: on('fullscreen'),
+      onPictureInPictureChange: on('pictureInPicture'),
       onManifestLoad: on('manifestLoad'),
     };
   };
@@ -957,6 +1094,7 @@ export default function SelfTest({
           <KinescopeVideo
             ref={playerA}
             style={styles.player}
+            {...SILENT_PROPS}
             {...propsA}
             {...playerEvents('A')}
           />
@@ -965,6 +1103,7 @@ export default function SelfTest({
           <KinescopeVideo
             ref={playerB}
             style={styles.player}
+            {...SILENT_PROPS}
             {...propsB}
             {...playerEvents('B')}
           />

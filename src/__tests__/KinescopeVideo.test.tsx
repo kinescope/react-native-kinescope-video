@@ -118,7 +118,12 @@ describe('props', () => {
       showDuration: true,
       showPlayPauseButton: true,
       showChaptersButton: true,
+      showSubtitlesButton: true,
       showAttachments: true,
+      keepScreenOn: false,
+      showLiveAwaitingCover: true,
+      defaultPosterUri: '',
+      liveAwaitingCoverUri: '',
       fullscreenOnRotate: false,
       keyboardShortcuts: true,
       videoScale: true,
@@ -163,7 +168,10 @@ describe('props', () => {
     ['showDuration', false],
     ['showPlayPauseButton', false],
     ['showChaptersButton', false],
+    ['showSubtitlesButton', false],
     ['showAttachments', false],
+    ['keepScreenOn', true],
+    ['showLiveAwaitingCover', false],
     ['fullscreenOnRotate', true],
     ['keyboardShortcuts', false],
     ['videoScale', false],
@@ -177,6 +185,20 @@ describe('props', () => {
   ])('passes %s', async (name, value) => {
     await render(<KinescopeVideo videoId={VIDEO_ID} {...{ [name]: value }} />);
     expect(mockNative.props[name]).toEqual(value);
+  });
+
+  it('passes poster images as URIs', async () => {
+    await render(
+      <KinescopeVideo
+        videoId={VIDEO_ID}
+        defaultPoster={{ uri: 'https://example.com/poster.png' }}
+        liveAwaitingCover={{ uri: 'file:///app/cover.png' }}
+      />
+    );
+    expect(mockNative.props.defaultPosterUri).toBe(
+      'https://example.com/poster.png'
+    );
+    expect(mockNative.props.liveAwaitingCoverUri).toBe('file:///app/cover.png');
   });
 
   it('parses a Kinescope link into the video id', async () => {

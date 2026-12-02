@@ -131,7 +131,12 @@ static std::vector<std::string> KSStringVector(id value)
   _impl.showDuration = newProps.showDuration;
   _impl.showPlayPauseButton = newProps.showPlayPauseButton;
   _impl.showChaptersButton = newProps.showChaptersButton;
+  _impl.showSubtitlesButton = newProps.showSubtitlesButton;
   _impl.showAttachments = newProps.showAttachments;
+  _impl.keepScreenOn = newProps.keepScreenOn;
+  _impl.showLiveAwaitingCover = newProps.showLiveAwaitingCover;
+  _impl.defaultPosterUri = KSString(newProps.defaultPosterUri);
+  _impl.liveAwaitingCoverUri = KSString(newProps.liveAwaitingCoverUri);
   _impl.fullscreenOnRotate = newProps.fullscreenOnRotate;
   _impl.keyboardShortcuts = newProps.keyboardShortcuts;
   _impl.airPlay = newProps.airPlay;

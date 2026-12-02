@@ -217,21 +217,48 @@ class KinescopeVideoViewManager :
   @ReactProp(name = "resizeMode")
   override fun setResizeMode(view: KinescopeVideoView, value: String?) = Unit
 
-  /** iOS only: on Android the SDK derives it from `controls`, or has no such control. */
-  @ReactProp(name = "showSettingsButton")
-  override fun setShowSettingsButton(view: KinescopeVideoView, value: Boolean) = Unit
+  @ReactProp(name = "showSettingsButton", defaultBoolean = true)
+  override fun setShowSettingsButton(view: KinescopeVideoView, value: Boolean) {
+    view.props.showSettingsButton = value
+  }
 
-  /** iOS only: on Android the SDK derives it from `controls`, or has no such control. */
-  @ReactProp(name = "showSeekBar")
-  override fun setShowSeekBar(view: KinescopeVideoView, value: Boolean) = Unit
+  @ReactProp(name = "showSeekBar", defaultBoolean = true)
+  override fun setShowSeekBar(view: KinescopeVideoView, value: Boolean) {
+    view.props.showSeekBar = value
+  }
 
-  /** iOS only: on Android the SDK derives it from `controls`, or has no such control. */
-  @ReactProp(name = "showDuration")
-  override fun setShowDuration(view: KinescopeVideoView, value: Boolean) = Unit
+  @ReactProp(name = "showDuration", defaultBoolean = true)
+  override fun setShowDuration(view: KinescopeVideoView, value: Boolean) {
+    view.props.showDuration = value
+  }
 
-  /** iOS only: on Android the SDK derives it from `controls`, or has no such control. */
-  @ReactProp(name = "showPlayPauseButton")
-  override fun setShowPlayPauseButton(view: KinescopeVideoView, value: Boolean) = Unit
+  @ReactProp(name = "showPlayPauseButton", defaultBoolean = true)
+  override fun setShowPlayPauseButton(view: KinescopeVideoView, value: Boolean) {
+    view.props.showPlayPauseButton = value
+  }
+
+  @ReactProp(name = "showSubtitlesButton", defaultBoolean = true)
+  override fun setShowSubtitlesButton(view: KinescopeVideoView, value: Boolean) {
+    view.props.showSubtitlesButton = value
+  }
+
+  @ReactProp(name = "keepScreenOn")
+  override fun setKeepScreenOn(view: KinescopeVideoView, value: Boolean) {
+    view.props.keepScreenOn = value
+  }
+
+  @ReactProp(name = "showLiveAwaitingCover", defaultBoolean = true)
+  override fun setShowLiveAwaitingCover(view: KinescopeVideoView, value: Boolean) {
+    view.props.showLiveAwaitingCover = value
+  }
+
+  /** iOS only: the Android SDK takes its posters from resources only. */
+  @ReactProp(name = "defaultPosterUri")
+  override fun setDefaultPosterUri(view: KinescopeVideoView, value: String?) = Unit
+
+  /** iOS only: the Android SDK takes its posters from resources only. */
+  @ReactProp(name = "liveAwaitingCoverUri")
+  override fun setLiveAwaitingCoverUri(view: KinescopeVideoView, value: String?) = Unit
 
   /** iOS only: on Android the SDK derives it from `controls`, or has no such control. */
   @ReactProp(name = "keyboardShortcuts")

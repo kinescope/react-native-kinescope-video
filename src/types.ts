@@ -1,4 +1,10 @@
-import type { ColorValue, StyleProp, ViewProps, ViewStyle } from 'react-native';
+import type {
+  ColorValue,
+  ImageSourcePropType,
+  StyleProp,
+  ViewProps,
+  ViewStyle,
+} from 'react-native';
 
 type QualityResolutionTypes =
   144 | 240 | 360 | 480 | 576 | 720 | 1080 | 1440 | 2160 | 4320;
@@ -222,12 +228,23 @@ export type KinescopeVideoProps = Omit<ViewProps, 'style'> &
     resizeMode?: ResizeModeTypes;
     /** Speed row in the settings menu. Default: `true`. */
     showPlaybackRate?: boolean;
+    /** Settings button (and the "⋯" menu on narrow Android players). Default: `true`. */
     showSettingsButton?: boolean;
+    /** Timeline. Default: `true`. */
     showSeekBar?: boolean;
-    /** Current time and duration in the control bar. */
+    /**
+     * Current time and duration in the control bar. Android shows the time in
+     * the narrow inline layout anyway. Default: `true`.
+     */
     showDuration?: boolean;
+    /** Play / pause button in the middle. Default: `true`. */
     showPlayPauseButton?: boolean;
     showChaptersButton?: boolean;
+    /**
+     * Subtitles (CC) button. With `false` subtitles are turned on only by
+     * `textTrack`. Default: `true`.
+     */
+    showSubtitlesButton?: boolean;
     /** Attachments of the video in the player menu. Default: `true`. */
     showAttachments?: boolean;
     /** Open fullscreen when a landscape video is turned to landscape. */
@@ -247,6 +264,21 @@ export type KinescopeVideoProps = Omit<ViewProps, 'style'> &
     nowPlaying?: boolean;
     /** Preferred maximum video height in pixels. */
     maxVideoHeight?: number;
+    /**
+     * Keep the screen on while the player is on screen: paused, buffering or
+     * waiting for a live broadcast. During playback the screen stays on anyway.
+     * Default: `false`.
+     */
+    keepScreenOn?: boolean;
+    /** Live: a cover until the broadcast starts. Default: `true`. */
+    showLiveAwaitingCover?: boolean;
+    /**
+     * iOS: image in place of the built-in poster when the video has none.
+     * Ignored with `showDefaultPoster={false}`.
+     */
+    defaultPoster?: ImageSourcePropType;
+    /** iOS: image in place of the built-in cover before a live broadcast starts. */
+    liveAwaitingCover?: ImageSourcePropType;
     /** Index in `audioTracks` of `onLoad`. */
     audioTrack?: number;
     /** Playlist menu of the player. A selection calls `onPlaylistItemSelect`. */
