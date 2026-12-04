@@ -4,7 +4,7 @@
 
 [Kinescope](https://kinescope.io/) video for React Native, built on the native Kinescope SDKs:
 
-- iOS: [ios-kinescope-player](https://github.com/kinescope/ios-kinescope-player) `1.0.5`
+- iOS: [ios-kinescope-player](https://github.com/kinescope/ios-kinescope-player) `1.0.6`
 - Android: [kotlin-kinescope-player](https://github.com/kinescope/kotlin-kinescope-player) `0.1.23`
 
 What the package gives:
@@ -30,13 +30,15 @@ npm install @kinescope/react-native-kinescope-video
 
 ### iOS
 
-The Kinescope iOS SDK is published by git tag, not on CocoaPods Trunk. Add it to `ios/Podfile` inside the app target:
+On React Native 0.87 and newer the pod brings the Kinescope iOS SDK as a Swift package (`spm_dependency`), and the app `Podfile` needs no extra lines.
+
+On React Native 0.76–0.86 the SDK is a pod. It is published by git tag, not on CocoaPods Trunk. Add it to `ios/Podfile` inside the app target:
 
 ```ruby
 target 'YourApp' do
   config = use_native_modules!
 
-  pod 'KinescopeSDK', :git => 'https://github.com/kinescope/ios-kinescope-player.git', :tag => '1.0.5'
+  pod 'KinescopeSDK', :git => 'https://github.com/kinescope/ios-kinescope-player.git', :tag => '1.0.6'
   # KinescopeSDK (Swift) imports M3U8Kit (Objective-C), which needs a module map with static linkage.
   pod 'M3U8Kit', :modular_headers => true
 
@@ -44,7 +46,7 @@ target 'YourApp' do
 end
 ```
 
-`M3U8Kit` and `SwiftProtobuf` declare an older iOS version than current Xcode accepts. Raise it in `post_install`:
+and raise the iOS version of `M3U8Kit` and `SwiftProtobuf`, which declare an older one than current Xcode accepts:
 
 ```ruby
 post_install do |installer|
@@ -59,6 +61,8 @@ post_install do |installer|
   end
 end
 ```
+
+When the app moves to React Native 0.87+, remove the `KinescopeSDK` and `M3U8Kit` lines: otherwise the SDK comes in twice, as a pod and as a Swift package.
 
 ```sh
 cd ios && pod install
@@ -256,7 +260,7 @@ Kinescope.configure({
 });
 
 Kinescope.sdkVersion; // version of the native SDK
-Kinescope.userAgent; // KinescopeReactNative/2.0.0 (iOS 26.6; ios-kinescope-player 1.0.5)
+Kinescope.userAgent; // KinescopeReactNative/2.0.0 (iOS 26.6; ios-kinescope-player 1.0.6)
 Kinescope.setLoggingEnabled(true); // iOS: the SDK logs only in Debug builds. Android always logs to logcat
 
 const subscription = Kinescope.addAnalyticsListener(({ event, data }) => {});
@@ -322,7 +326,7 @@ const video = await getVideo(videoId, { drmAuthToken });
 1.x rendered [react-native-video](https://github.com/TheWidlarzGroup/react-native-video). 2.0 renders the native Kinescope SDK player.
 
 - Remove `react-native-video` and `@react-native-async-storage/async-storage` if nothing else uses them.
-- Add `KinescopeSDK` to the Podfile, see [iOS](#ios).
+- iOS: on React Native 0.87+ nothing is added to the Podfile, the pod brings `KinescopeSDK` as a Swift package. On 0.76–0.86 add `KinescopeSDK` to the Podfile by git tag. See [iOS](#ios).
 - The New Architecture is required.
 - `controls` is now `true` by default and shows the Kinescope player UI. Pass `controls={false}` for a bare picture.
 - `selectedTextTrack` / `textTracks` → `textTrack`.
@@ -351,8 +355,9 @@ npm run example -- ios        # or android
 | `npm run test:ios` | XCTest: the props of the player view, its layout (rebuilt only on a change), SDK configuration and `User-Agent`, download progress and errors, orientation helper, player view |
 | `npm run e2e:android` | The self-test of the example app on an emulator or device: playback, seek, speed, quality, tracks, fullscreen, end and loop, errors, background playback, rotation, autopause, downloads and offline playback |
 | `npm run e2e:ios` | The same self-test in a booted iOS Simulator |
+| `npm run e2e:ios:device -- <device id>` | The same self-test on a connected iPhone (a Release build, see the script) |
 
-The e2e scripts open `kinescopeexample://selftest`, do the device steps the test asks for (background, rotation) and exit with an error on a failed step. The self-test is also a button in the example app. Debug builds need Metro running.
+The e2e scripts start the self-test (`kinescopeexample://selftest` on Android, the `-kinescopeSelfTest 1` launch argument on iOS), do the device steps the test asks for (background, rotation) and exit with an error on a failed step. The self-test is also a button in the example app. Debug builds need Metro running.
 
 Checked by hand: the Picture-in-Picture button, Google Cast, taps on custom buttons, playlist items and attachments, and DRM (a real device only).
 

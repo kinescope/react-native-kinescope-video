@@ -17,10 +17,6 @@ end
 target 'ReactNativeKinescopeVideoExample' do
   config = use_native_modules!
 
-  # Kinescope iOS SDK is distributed by git tag, not via CocoaPods Trunk.
-  pod 'KinescopeSDK', :git => 'https://github.com/kinescope/ios-kinescope-player.git', :tag => '1.0.5'
-  # KinescopeSDK (Swift) imports M3U8Kit (Objective-C): it needs a module map with static linkage.
-  pod 'M3U8Kit', :modular_headers => true
   # Unit tests of the bridge: `xcodebuild test -scheme ReactNativeKinescopeVideo-Unit-Tests`.
   pod 'ReactNativeKinescopeVideo', :path => '../..', :testspecs => ['Tests']
 
@@ -38,13 +34,12 @@ target 'ReactNativeKinescopeVideoExample' do
       # :ccache_enabled => true
     )
 
-    # M3U8Kit and SwiftProtobuf declare an older iOS than current Xcode accepts.
-    installer.pods_project.targets.each do |target|
-      target.build_configurations.each do |build_config|
-        if build_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < 15.1
-          build_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.1'
-        end
-      end
+    # spm_dependency builds the static pod straight into the products dir and moves its module
+    # map, but rewrites the path only in the app xcconfigs, not in the unit-test spec's.
+    Dir.glob('Pods/Target Support Files/ReactNativeKinescopeVideo/*unit-tests*.xcconfig').each do |path|
+      File.write(path, File.read(path).gsub(
+        '${PODS_CONFIGURATION_BUILD_DIR}/ReactNativeKinescopeVideo/ReactNativeKinescopeVideo.modulemap',
+        '${PODS_CONFIGURATION_BUILD_DIR}/ReactNativeKinescopeVideo.modulemap'))
     end
   end
 end

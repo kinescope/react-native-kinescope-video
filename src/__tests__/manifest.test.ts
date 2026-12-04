@@ -191,7 +191,7 @@ describe('fetchManifest', () => {
 
   it('sends the User-Agent of the native module', async () => {
     const userAgent =
-      'KinescopeReactNative/2.0.0 (iOS 26.6; ios-kinescope-player 1.0.5)';
+      'KinescopeReactNative/2.0.0 (iOS 26.6; ios-kinescope-player 1.0.6)';
     const spy = jest
       .spyOn(TurboModuleRegistry, 'get')
       .mockReturnValue({ getConstants: () => ({ userAgent }) } as any);

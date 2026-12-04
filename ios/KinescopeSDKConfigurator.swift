@@ -28,7 +28,7 @@ enum KinescopeSDKConfigurator {
     apply(referer: playerReferer)
   }
 
-  /// `KinescopeReactNative/2.0.0 (iOS 26.6; ios-kinescope-player 1.0.5)`.
+  /// `KinescopeReactNative/2.0.0 (iOS 26.6; ios-kinescope-player 1.0.6)`.
   static func makeUserAgent(version: String, osVersion: String, sdkVersion: String) -> String {
     "KinescopeReactNative/\(version) (iOS \(osVersion); ios-kinescope-player \(sdkVersion))"
   }

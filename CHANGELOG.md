@@ -6,9 +6,9 @@ All notable changes to this project will be documented in this file. See [standa
 
 ### ⚠ BREAKING CHANGES
 
-* The player is the native Kinescope SDK instead of `react-native-video`: [ios-kinescope-player](https://github.com/kinescope/ios-kinescope-player) 1.0.5 and [kotlin-kinescope-player](https://github.com/kinescope/kotlin-kinescope-player) 0.1.23
+* The player is the native Kinescope SDK instead of `react-native-video`: [ios-kinescope-player](https://github.com/kinescope/ios-kinescope-player) 1.0.6 and [kotlin-kinescope-player](https://github.com/kinescope/kotlin-kinescope-player) 0.1.23
 * React Native 0.76+ with the New Architecture (Fabric) is required. The package is a Fabric native component
-* iOS: `KinescopeSDK` is added to the app Podfile by git tag, see README
+* iOS: on React Native 0.87+ the pod brings `KinescopeSDK` as a Swift package (`spm_dependency`) and the app Podfile needs nothing; on 0.76–0.86 the app Podfile adds `KinescopeSDK` by git tag, see README
 * `react-native-video` and `@react-native-async-storage/async-storage` are no longer peer dependencies
 * `controls` defaults to `true` and shows the Kinescope player UI
 * `onManifestLoad`: `chapters[].time` is in seconds (was milliseconds)

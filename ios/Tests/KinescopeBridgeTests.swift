@@ -135,8 +135,8 @@ final class KinescopeSDKConfiguratorTests: XCTestCase {
   }
 
   func testUserAgentNamesTheBridgeVersionAndPlatform() {
-    XCTAssertEqual(KinescopeSDKConfigurator.makeUserAgent(version: "2.0.0", osVersion: "26.6", sdkVersion: "1.0.5"),
-                   "KinescopeReactNative/2.0.0 (iOS 26.6; ios-kinescope-player 1.0.5)")
+    XCTAssertEqual(KinescopeSDKConfigurator.makeUserAgent(version: "2.0.0", osVersion: "26.6", sdkVersion: "1.0.6"),
+                   "KinescopeReactNative/2.0.0 (iOS 26.6; ios-kinescope-player 1.0.6)")
     let userAgent = KinescopeSDKConfigurator.userAgent
     XCTAssertTrue(userAgent.hasPrefix("KinescopeReactNative/\(KinescopeReactNativeVersion.version) (iOS "))
     XCTAssertTrue(userAgent.hasSuffix("; ios-kinescope-player \(Kinescope.sdkVersion))"))

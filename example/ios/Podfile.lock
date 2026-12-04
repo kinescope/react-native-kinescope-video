@@ -14,10 +14,6 @@ PODS:
   - hermes-engine (260318099.0.4):
     - hermes-engine/Pre-built (= 260318099.0.4)
   - hermes-engine/Pre-built (260318099.0.4)
-  - KinescopeSDK (1.0.5):
-    - M3U8Kit (~> 1.0)
-    - SwiftProtobuf (= 1.26.0)
-  - M3U8Kit (1.2.0)
   - RCT-Folly (2024.11.18.00):
     - RCT-Folly/Default (= 2024.11.18.00)
     - ReactNativeDependencies
@@ -1747,7 +1743,6 @@ PODS:
   - ReactNativeDependencies (0.88.0)
   - ReactNativeKinescopeVideo (2.0.0):
     - hermes-engine
-    - KinescopeSDK (= 1.0.5)
     - RCTRequired
     - RCTTypeSafety
     - React-bridging
@@ -1771,7 +1766,6 @@ PODS:
     - Yoga
   - ReactNativeKinescopeVideo/Tests (2.0.0):
     - hermes-engine
-    - KinescopeSDK (= 1.0.5)
     - RCTRequired
     - RCTTypeSafety
     - React-bridging
@@ -1795,7 +1789,6 @@ PODS:
     - Yoga
   - SocketRocket (0.7.1):
     - ReactNativeDependencies
-  - SwiftProtobuf (1.26.0)
   - Yoga (0.0.0):
     - React-Core-prebuilt
 
@@ -1807,8 +1800,6 @@ DEPENDENCIES:
   - fmt (from `build/rndeps-facades/fmt`)
   - glog (from `build/rndeps-facades/glog`)
   - hermes-engine (from `../../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
-  - KinescopeSDK (from `https://github.com/kinescope/ios-kinescope-player.git`, tag `1.0.5`)
-  - M3U8Kit
   - RCT-Folly (from `build/rndeps-facades/RCT-Folly`)
   - RCTDeprecation (from `build/rncore-facades/RCTDeprecation`)
   - RCTRequired (from `build/rncore-facades/RCTRequired`)
@@ -1892,11 +1883,6 @@ DEPENDENCIES:
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
   - Yoga (from `build/rncore-facades/Yoga`)
 
-SPEC REPOS:
-  trunk:
-    - M3U8Kit
-    - SwiftProtobuf
-
 EXTERNAL SOURCES:
   boost:
     :path: build/rndeps-facades/boost
@@ -1913,9 +1899,6 @@ EXTERNAL SOURCES:
   hermes-engine:
     :podspec: "../../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec"
     :tag: hermes-v260318099.0.2
-  KinescopeSDK:
-    :git: https://github.com/kinescope/ios-kinescope-player.git
-    :tag: 1.0.5
   RCT-Folly:
     :path: build/rndeps-facades/RCT-Folly
   RCTDeprecation:
@@ -2077,11 +2060,6 @@ EXTERNAL SOURCES:
   Yoga:
     :path: build/rncore-facades/Yoga
 
-CHECKOUT OPTIONS:
-  KinescopeSDK:
-    :git: https://github.com/kinescope/ios-kinescope-player.git
-    :tag: 1.0.5
-
 SPEC CHECKSUMS:
   boost: 8502bfdc46e2804408af2e163049ece181009af4
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
@@ -2090,8 +2068,6 @@ SPEC CHECKSUMS:
   fmt: ba0886e864ebb21d14c98b2e12e164b8002f5b93
   glog: 3cf7cb46f743c4bc758ae3e6d9c15bd1b4cfd6d4
   hermes-engine: 6a00d96909f1648698fe5419972fe3c9e628755e
-  KinescopeSDK: 51b37f044e7cd2f9580f4956f479ae686a1fb747
-  M3U8Kit: 5a0adeab31b42d24ec76c0620971eac130903984
   RCT-Folly: 82921e585c0400eda46fac1068297aa9dfb035e4
   RCTDeprecation: e134f2a2c096a6450f5fcbbe949531f913a2ff04
   RCTRequired: f1a68295837ee8f91e112ed1b5694d12e7ff1784
@@ -2169,11 +2145,10 @@ SPEC CHECKSUMS:
   ReactCodegen: 64989eeae4375125dc5f6c7b82f2952b0d55abfb
   ReactCommon: 145a14b942b19fc2fe38927f261955ada56978aa
   ReactNativeDependencies: d3b7423ba1e52525e42085c8470109abde583d2e
-  ReactNativeKinescopeVideo: 41cb2a48f73bee2db08eaf4444de508ea935ba54
+  ReactNativeKinescopeVideo: 22286a5fe174bbcde927ef0e34170875df8bfc02
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
-  SwiftProtobuf: 5e8349171e7c2f88f5b9e683cb3cb79d1dc780b3
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: e67bc089e8c7fec755e9aa070029f1a229437ccf
+PODFILE CHECKSUM: de2e6552a7643cdbf189b0f7a30e3617667ba643
 
 COCOAPODS: 1.16.2
